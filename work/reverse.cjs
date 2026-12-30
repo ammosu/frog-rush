@@ -8,7 +8,7 @@ await p.addInitScript(()=>{let callbacks=[],t;window.requestAnimationFrame=f=>ca
 await p.goto(pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
 const tick=n=>p.evaluate(n=>tick(n),n),shot=async name=>{await p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:85})}
 
-await tick(64);await shot("reverse")
+await tick(1);await p.mouse.click(500,400);await tick(63);await shot("reverse")
 console.log(await p.locator('body').innerText())
 await tick(4);await p.mouse.click(500,400);await tick(20)
 console.log(await p.locator('body').innerText())

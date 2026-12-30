@@ -1,3 +1,4 @@
+import {pavement,walkSpec,walkPose} from './pavement'
 import * as T from 'three'
 import {traffic} from './traffic'
 import {wetRoad,reflectLamps} from './wet'
@@ -22,6 +23,7 @@ const lights=[[-6,5,-4,4],[4,3,-4,4],[-1,6,3,2]].map(([x,y,z,p])=>{
  const l=new T.DirectionalLight(0xffffff,p);l.position.set(x,y,z);scene.add(l);return l
 })
 scene.children.forEach(o=>{if(o.isLight)o.layers.enableAll()})
+pavement(scene)
 const water=frogWater(scene,frog.root,lights)
 const film=neonFilm(scene)
 // Composite a close pass as a single silhouette. Fading the individual
@@ -75,7 +77,7 @@ function frogShadow(contact){
 }
 const footprint=frogShadow(false),contact=frogShadow(true)
 const hopSeconds=.68, windup=.12, travel=.78, stride=5
-let extras=[],lanes=[],step=0,time=0,progress=0,jump=false,state='play',level=0,last=performance.now(),W,H,depth=0,muted=false
+let roads=[],extras=[],lanes=[],step=0,time=0,progress=0,jump=false,state='play',level=0,last=performance.now(),W,H,depth=0,muted=false
 const sound=roadAudio()
 const names=routes.map(r=>r.name)
 function resize(){
@@ -112,10 +114,10 @@ function roadPulse(){
 function alignStreet(){
  const street=$('street')
  // Project the far kerb from a stable resting camera, ignoring head bob.
- const distance=(W<H?8.6:7.4)+stride*lanes.length-depth+.28
+ const distance=(W<H?8.6:7.4)+stride*roads.length-depth+.28
  const seam=50+50*Math.tan(Math.atan2(W<H?8.6:6.6,distance)+cam.rotation.x)*cam.projectionMatrix.elements[5]
  const style=street.style
- style.transform='scaleX('+(1+depth*.012)+')'
+ style.transform='scaleX('+(1+Math.max(0,depth)*.012)+')'
  if(level===0){
   style.backgroundPosition='center '+(seam-152*485/941)+'vh'
  }else{
@@ -143,6 +145,7 @@ function drawLane(l,focal){
  let used=0
  if(l.root.visible){
   l.updateWet(cam,time,focal)
+  if(l.sidewalk)return
   const spacing=l.period*l.speed
   const halfWidth=20+(cam.position.z-l.z+2)/cam.projectionMatrix.elements[0]+10.5
   const x=l.root.position.x
@@ -184,13 +187,13 @@ function overview(){
  const w=Math.floor(Math.min(narrow?W*.93:W*.49,H*1.14,870))
  const h=Math.ceil(w*.155),x=Math.floor((W-w)/2),y=narrow?Math.max(106,H*.135):Math.round(H*.028)
  const rogue=l.rogue,alert=rogue&&rogue.along>-17&&rogue.along<3.2
- box.classList.toggle('hazard',!!alert)
- const label='第 '+(step+1)+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
+ box.classList.toggle('hazard',!!alert||(l.sidewalk&&Math.abs(l.root.position.x)<12))
+ const label=l.sidewalk?('人行道　'+(Math.abs(l.root.position.x)<12?(l.dir>0?'左側機車駛入 →':'← 右側機車駛入'):'留意機車')):'第 '+step+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
  if(box.firstChild.textContent!==label)box.firstChild.textContent=label
  Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
- const extent=Math.max(l.rogue?18:16,l.speed*1.28)
+ const extent=l.sidewalk?22:Math.max(l.rogue?18:16,l.speed*1.28)
  scopeCam.left=-extent;scopeCam.right=extent;scopeCam.top=extent*h/w;scopeCam.bottom=-scopeCam.top
- scopeCam.position.set(0,13,l.z+13);scopeCam.lookAt(0,1.25,l.z);scopeCam.layers.set(step+1);scopeCam.layers.enable(22);miniPaint.position.z=l.z;scopeCam.updateProjectionMatrix()
+ const middle=l.sidewalk?1.05:l.z;scopeCam.position.set(0,13,middle+13);scopeCam.lookAt(0,1.25,middle);scopeCam.layers.set(step+1);scopeCam.layers.enable(22);miniPaint.visible=true;miniPaint.position.z=l.sidewalk?2.5:l.z;miniPaint.scale.x=l.sidewalk?.52:1;scopeCam.updateProjectionMatrix()
  renderer.setViewport(x,H-y-h,w,h);renderer.setScissor(x,H-y-h,w,h);renderer.setScissorTest(true)
  renderer.setClearColor(0x17252d,1);renderer.render(scene,scopeCam)
  renderer.setClearColor(0,0);renderer.setScissorTest(false);renderer.setViewport(0,0,W,H)
@@ -212,7 +215,7 @@ function drawMain(){
  water(renderer,cam,time-landedAt,splashZ,eye=>skinLight(passing,eye,reducedMotion.matches))
  skinLight(passing,cam,reducedMotion.matches)
  const fade=jump&&lane?T.MathUtils.smoothstep(progress,lane.rogue?.84:lane.bike?.647:.758,.929):0
- paint.update(step,fade,reducedMotion.matches)
+ paint.update(step-1,fade,reducedMotion.matches)
  wake?.update(time,cam,reducedMotion.matches)
  if(!fade||!lane.root.visible||(Math.abs(lane.root.position.x)>8&&(!lane.rogue||Math.abs(lane.rogue.root.position.x)>8))){
   renderer.render(scene,cam);return
@@ -258,18 +261,25 @@ function loadCity(){
   Object.assign(v,spec,{z:-stride*(j+.5),copies:[]})
   v.root.rotation.y=v.dir>0?0:Math.PI;scene.add(v.root);lanes.push(v)
   wetRoad(v,spec.color,rain[level],film.signs)
-  v.root.traverse(m=>m.layers.enable(j+1))
+  v.root.traverse(m=>m.layers.enable(j+2))
   const reverse=kerbSpec(spec,j,route.lanes.length,level)
   if(reverse){
    const r=traffic(reverse,level)
-   Object.assign(r,reverse,{z:v.z,baseZ:v.z,index:j,copies:[]})
+   Object.assign(r,reverse,{z:v.z,baseZ:v.z,index:j+1,copies:[]})
    r.root.rotation.y=r.dir>0?0:Math.PI
    scene.add(r.root);wetRoad(r,r.color,rain[level],film.signs)
-   r.root.traverse(m=>m.layers.enable(j+1));extras.push(r);v.rogue=r
+   r.root.traverse(m=>m.layers.enable(j+2));extras.push(r);v.rogue=r
   }
  }
  paint=roadPaint(scene,level,lanes,stride,iron)
  wake=slipstream(scene,level,lanes)
+ roads=lanes
+ const spec=walkSpec(level,roads[0].dir)
+ const sidewalk=Object.assign(traffic(spec,level),spec,{z:2.5,copies:[]})
+ scene.add(sidewalk.root)
+ wetRoad(sidewalk,spec.color,rain[level],film.signs)
+ sidewalk.root.traverse(m=>m.layers.enable(1))
+ lanes=[sidewalk,...roads]
 }
 function reset(){
  if(state!=='dead')loadCity()
@@ -292,14 +302,14 @@ function panel(mode){
  // Context restoration already redraws it once WebGL is available.
  if(mode==='pause'&&resetPending&&!graphicsLost)draw()
  state=mode;let won=step===lanes.length
- $('detail').textContent=names[level]+'　'+(mode==='dead'?'已過 ':'')+step+' / '+lanes.length+' 車道'
+ $('detail').textContent=names[level]+'　'+(mode==='dead'?'已過 ':'')+step+' / '+lanes.length+' 跳'
  $('tip').hidden=mode!=='dead'
  if(mode==='dead'){
   // updateScene has placed the vehicle at first contact. Its centre
   // crosses x=0 before the trailing half clears the frog's path.
   const lane=impactVehicle||lanes[step],side=lane.dir>0?'左':'右'
   const cause=lane.root.position.x*lane.dir>0?'車尾未過':'車頭逼近'
-  $('impactLane').textContent='第 '+(step+1)+' 車道・'+(lane.kerb?'逆向機車切出・':'')+side+'側來車'
+  $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.kerb?'逆向機車切出・':'')+side+'側來車'
   $('advice').textContent=cause+'，等警示消失再跳'
  }
  document.querySelector('h2').textContent=mode==='pause'?'暫停':won?(level===3?'全程通關':'安全抵達'):'撞上了！'
@@ -432,7 +442,7 @@ function weather(){
  const zoom=1+depth*.009
  film.update(level,W,H,zoom,cam,time,reducedMotion.matches)
  streetWeather(ripples,c,level,time,W,H,zoom,cam)
- curbWeather(c,level,time,W,H,cam,iron,lanes,reducedMotion.matches)
+ curbWeather(c,level,time,W,H,cam,iron,roads,reducedMotion.matches)
 }
 function warn(){
  const l=lanes[step],el=$('warning')
@@ -442,7 +452,7 @@ function warn(){
  const hide=!danger&&!(untilRisk>0&&untilRisk<=.4)
  if(el.hidden!==hide)el.hidden=hide
  if(el.hidden)return
- const label=vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
+ const label=vehicle.sidewalk?(danger?'機車！先等等':'機車駛入'):vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
  if(el.textContent!==label)el.textContent=label
  el.classList.toggle('right',vehicle.dir<0)
  el.classList.toggle('danger',danger)
@@ -482,13 +492,14 @@ function frame(now){
 }
 function updateScene(){
  const q=T.MathUtils.clamp((progress-windup)/travel,0,1),height=4*q*(1-q)*.91
- depth=stride*(step+q);frog.root.position.set(0,height,-depth);frog.pose(progress,time,stride*q,stride)
+ depth=stride*(step-1+q);frog.root.position.set(0,height,-depth);frog.pose(progress,time,stride*q,stride)
  footprint.position.z=-depth;footprint.material.opacity=1-height*.68
  contact.position.z=-depth;contact.material.opacity=1-T.MathUtils.smoothstep(height,0,.21)
  contact.visible=contact.material.opacity>0
 
  for(const [idx,l] of lanes.entries()){
   const cycle=(time/l.period+l.phase)%1,x=(cycle-.5)*l.period*l.speed*l.dir
+  if(l.sidewalk)walkPose(l,x)
   l.root.position.set(x,0,l.z);l.root.visible=idx>step||(idx===step&&progress<.929)
   for(const wheel of l.wheels)wheel.rotation.z=-l.speed*time/l.R
  }

@@ -29,14 +29,14 @@ const assert=require('node:assert/strict')
   }
   const frame=async suffix=>p.screenshot({path:path.join(__dirname,'touch-'+suffix+'.jpg'),scale:'css',quality:92})
   const jumps=()=>p.locator('#meter .on').count()
-  await tick(53)
+  await tick(53);await frame('sidewalk')
   await p.touchscreen.tap(195,500)
   await tick(44)
   assert.equal(await p.locator('h2').innerText(),'撞上了！')
   await tap('#action')
   for(let level=0;level<4;level++){
    await tick(1)
-   for(let lane=0;lane<4+level;lane++){
+   for(let lane=0;lane<5+level;lane++){
     // Play by screen cues only, even if a city's traffic plan changes.
     for(let wait=0;await p.locator('#warning').isVisible();wait++){
      assert(wait<36,'Warning stayed on for over 3 seconds')
@@ -65,6 +65,6 @@ const assert=require('node:assert/strict')
   assert.equal(await jumps(),0)
   assert.match(await p.locator('#place').innerText(),/台北/)
   assert.deepEqual(errors.slice(0,3),[])
-  console.log('Touch 390x844 @2x, offline 60 Hz steps: collision, retry, 22 jumps, 4 midair pauses, repeated taps, all cities, return passed')
+  console.log('Touch 390x844 @2x, offline 60 Hz steps: collision, retry, 26 jumps, 4 midair pauses, repeated taps, all cities, return passed')
  }finally{await b.close()}
 })()
