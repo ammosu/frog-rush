@@ -116,6 +116,13 @@ button:focus-visible{outline:3px solid #fffbef;outline-offset:3px;box-shadow:0 0
 #rush:not([hidden])~#prompt{display:none}
 #rush.go:not([hidden])~#warning{display:none}
 #scope.rushing{border:2px solid #ff6844}
+
+#statement{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 18px;background:#fff3d8;color:#211511;width:fit-content;max-width:min(90vw,620px);border-radius:14px;padding:12px 16px;box-shadow:0 4px 0 #030e1499;position:relative}
+#statement:before{content:'';position:absolute;bottom:-8px;left:22px;border:solid transparent;border-width:10px 12px 0 0;border-top-color:#fff3d8}
+#driver{flex:0 0 auto;font-size:.74em;background:#a63814;color:white;border-radius:5px;padding:3px 7px}
+#excuse{font-size:clamp(16px,2.6vmin,26px)}
+@media(max-width:540px){#statement{display:grid;justify-items:center;gap:6px;padding:12px 8px}}
+@media(max-height:450px){#statement{margin-bottom:10px;padding:5px 8px;display:flex}#panel{gap:6px}#panel h2{font-size:28px}}
 </style><body><div id="street"></div><canvas id="world"></canvas><canvas id="rain"></canvas><div id="shade"></div>
 <main><header><div><h1 aria-label="FROG RUSH"><svg aria-hidden="true" viewBox="0 0 218 30">
 <g transform="translate(7 0) skewX(-13)" fill-rule="evenodd">
@@ -138,5 +145,5 @@ button:focus-visible{outline:3px solid #fffbef;outline-offset:3px;box-shadow:0 0
   <span class="wait"><span class="full">等警示消失，<br>再點一下跳躍</span><span class="short">警示消失<br>再點一下</span></span>
  </span>
 </div>
-<section id="panel" hidden><div id="detail"></div><h2></h2><div id="tip" hidden><div id="impactLane"></div><div id="advice"></div></div><div id="chooser" aria-label="選擇關卡" hidden></div><button id="action"></button></section></main>
+<section id="panel" hidden><div id="detail"></div><h2></h2><div id="tip" hidden><div id="statement"><span id="driver"></span><span id="excuse"></span></div><div id="impactLane"></div><div id="advice"></div></div><div id="chooser" aria-label="選擇關卡" hidden></div><button id="action"></button></section></main>
 <script>/*GAME*/</script></body></html>

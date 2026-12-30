@@ -5,7 +5,7 @@ import {wetRoad,reflectLamps} from './wet'
 import {neonFilm} from './neon-film'
 import {frogWater} from './frog-water'
 import {makeFrog} from './frog'
-import {routes,crossing,kerbSpec,cutPath,cutCrossing} from './routes.mjs'
+import {routes,crossing,filterSpec,kerbSpec,cutPath,cutCrossing} from './routes.mjs'
 import {streetWidth,streetWeather,curbWeather,rain} from './street-weather'
 import {roadAudio} from './road-audio'
 import {placeIron,cachedIronMaterials} from './ironwork'
@@ -199,12 +199,12 @@ function overview(){
  const rogue=l.rogue,alert=rogue&&rogue.along>-17&&rogue.along<3.2
  box.classList.toggle('hazard',!!alert||(l.sidewalk&&Math.abs(l.root.position.x)<12))
  const incoming=threat&&intruder.root.visible&&!threat.escaped
- const label=incoming?(threat.dir>0?'左方機車逼近 →':'← 右方機車逼近'):l.sidewalk?('人行道　'+(Math.abs(l.root.position.x)<12?(l.dir>0?'左側機車駛入 →':'← 右側機車駛入'):'留意機車')):'第 '+step+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
+ const label=!incoming&&alert&&rogue.split?'第 '+step+' 車道　'+(rogue.dir>0?'左方機車鑽縫 →':'← 右方機車鑽縫'):incoming?(threat.dir>0?'左方機車逼近 →':'← 右方機車逼近'):l.sidewalk?('人行道　'+(Math.abs(l.root.position.x)<12?(l.dir>0?'左側機車駛入 →':'← 右側機車駛入'):'留意機車')):'第 '+step+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
  if(box.firstChild.textContent!==label)box.firstChild.textContent=label
  Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
  const extent=incoming?Math.max(26,l.speed*1.35):l.sidewalk?22:Math.max(l.rogue?18:16,l.speed*1.28)
  scopeCam.left=-extent;scopeCam.right=extent;scopeCam.top=extent*h/w;scopeCam.bottom=-scopeCam.top
- const middle=incoming?l.z+1.25:l.sidewalk?1.05:l.z;scopeCam.position.set(0,13,middle+13);scopeCam.lookAt(0,1.25,middle);scopeCam.layers.set(step+1);scopeCam.layers.enable(22);if(incoming)scopeCam.layers.enable(23);miniPaint.visible=true;miniPaint.position.z=l.sidewalk?2.5:l.z;miniPaint.scale.x=l.sidewalk?.52:1;scopeCam.updateProjectionMatrix()
+ const middle=incoming?l.z+1.25:l.sidewalk?1.05:rogue?.split?l.z-1.1:l.z;scopeCam.position.set(0,13,middle+13);scopeCam.lookAt(0,1.25,middle);scopeCam.layers.set(step+1);scopeCam.layers.enable(22);if(incoming)scopeCam.layers.enable(23);miniPaint.visible=true;miniPaint.position.z=l.sidewalk?2.5:l.z;miniPaint.scale.x=l.sidewalk?.52:1;scopeCam.updateProjectionMatrix()
  renderer.setViewport(x,H-y-h,w,h);renderer.setScissor(x,H-y-h,w,h);renderer.setScissorTest(true)
  renderer.setClearColor(0x17252d,1);renderer.render(scene,scopeCam)
  renderer.setClearColor(0,0);renderer.setScissorTest(false);renderer.setViewport(0,0,W,H)
@@ -343,10 +343,17 @@ function loadCity(){
    tail.root.traverse(m=>m.layers.enable(j+2))
    followers.push(tail);v.group.push(tail)
   }
-  const reverse=kerbSpec(spec,j,route.lanes.length,level)
-  if(reverse){
-   const r=traffic(reverse,0)
-   Object.assign(r,reverse,{z:v.z,baseZ:v.z,index:j+1,copies:[]})
+  const hazard=kerbSpec(spec,j,route.lanes.length,level)||filterSpec(route.lanes,j,level)
+  if(hazard){
+   const r=traffic(hazard,0)
+   // Bank the rider and chassis around the tyre contacts, keeping spray
+   // and wet-road lighting horizontal in the parent's coordinate frame.
+   if(hazard.split){
+    r.chassis=r.root
+    r.root=new T.Group()
+    r.root.add(r.chassis)
+   }
+   Object.assign(r,hazard,{z:v.z,baseZ:v.z,index:j+1,copies:[]})
    r.root.rotation.y=r.dir>0?0:Math.PI
    scene.add(r.root);wetRoad(r,r.color,rain[climate],film.signs)
    r.root.traverse(m=>m.layers.enable(j+2));extras.push(r);v.rogue=r
@@ -381,6 +388,7 @@ function reset(){
  // never to the warning strip, and use the simulation clock for pauses.
 const shout=$('shout'),speakerPoint=new T.Vector3()
 const lines={
+ filter:['欸！這也能鑽？','後照鏡要被你削掉啦！','留點距離啦！'],
  walk:['人行道啦！','喂！騎錯邊了吧？','那邊有人耶！'],
  cut:['欸！看路啦！','逆向還敢切！','你駕照用換的喔？','這樣也要鑽？'],
  tail:['貼這麼近幹嘛！','是咧叭啥？','趕投胎喔？','到底在急什麼！'],
@@ -417,7 +425,8 @@ function chatter(){
    for(const l of lanes.slice(Math.max(1,step),step+4)){
     if(talk)break
     const x=l.root.position.x
-    if(l.rogue&&Math.abs(l.rogue.root.position.x-x)<6&&Math.abs(l.rogue.along)<13)say(l,'cut')
+    if(l.rogue?.split&&Math.abs(l.rogue.along)<10)say(l.group.at(-1),'filter')
+    else if(l.rogue&&!l.rogue.split&&Math.abs(l.rogue.root.position.x-x)<6&&Math.abs(l.rogue.along)<13)say(l,'cut')
     if(!talk&&l.group.length>1&&x*l.dir<.9&&x*l.dir>-6.5)say(l,'tail',l.group[1])
    }
   }
@@ -448,6 +457,24 @@ for(const [i,r] of routes.entries()){
  }
  $('chooser').append(b)
 }
+const excuses={
+ split:['我看那個縫明明就過得去啊！','我後照鏡都收了，怎麼還會碰到？','我只是要鑽到前面等紅燈啦！','前面兩台車剛剛明明有讓我啊！','我跟著前面那台鑽的，他就過了啊！'],
+ walk:['我家就在前面，借過一下而已啦！','我只是要停車，沒在騎啦！','我牽車用油門輔助一下而已。','我想說這邊沒人在走啊！','我就騎這一小段而已耶！'],
+ wrong:['我逆向一下就到了，繞一圈很遠耶！','我有看對面，誰知道你會從這邊來！','大家都這樣騎啊！','我剛剛才發現走錯邊啦！','我就差這幾公尺，幹嘛再繞一圈？'],
+ rush:['我有按喇叭，你怎麼還不閃？','我以為你早就跳走了啊！','我趕著打卡，真的沒看到啦！','我以為你會讓我先過耶！'],
+ tail:['前面那台過了，我當然跟著過啊！','是前面那台突然煞車啦！','我哪有跟很近？還有半個車身耶！','前面那台擋住了，我哪看得到你！'],
+ bike:['我有打方向燈啊！','你那麼小隻，我怎麼看得到啦！','我才剛催一下油門而已耶！','我有煞車啊，是地板太滑！'],
+ car:['我有看啊，剛好被 A 柱擋住！','你怎麼突然跳出來啦？','我開這麼慢，怎麼可能撞到？','我以為你要等下一台啊！','雨刷才剛刷過去，你就跳出來了！']
+}
+const lastLine={}
+function showExcuse(v){
+ const kind=v===intruder?'rush':v.split?'split':v.kerb?'wrong':v.sidewalk?'walk':v.following?'tail':v.bike?'bike':'car'
+ const pool=excuses[kind].filter(text=>text!==lastLine[kind])
+ const quote=pool[Math.floor(Math.random()*pool.length)]
+ lastLine[kind]=quote
+ $('excuse').textContent='「'+quote+'」'
+ $('driver').textContent=v.bike?'騎士辯解':'駕駛辯解'
+}
 function panel(mode){
  // Pausing stops the frame loop from painting the new starting pose.
  // Context restoration already redraws it once WebGL is available.
@@ -463,8 +490,10 @@ function panel(mode){
   // crosses x=0 before the trailing half clears the frog's path.
   const lane=impactVehicle||lanes[step],side=lane.dir>0?'左':'右'
   const cause=lane.following?'跟車太近':lane.root.position.x*lane.dir>0?'車尾未過':'車頭逼近'
-  $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.kerb?'逆向機車切出・':lane.following?'後車追上・':'')+side+'側來車'
+  $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.split?'機車鑽縫・':lane.kerb?'逆向機車切出・':lane.following?'後車追上・':'')+side+'側來車'
   $('advice').textContent=cause+'，等警示消失再跳'
+  showExcuse(lane)
+  if(lane.split)$('advice').textContent='藍色機車從車縫切出，等車尾過線再跳'
   if(lane===intruder){
    $('impactLane').textContent=(step?'路口':'人行道')+'・'+side+'側機車衝入'
    $('advice').textContent='停留太久了！看到「現在跳」就要跳開'
@@ -613,7 +642,7 @@ function warn(){
  const hide=!danger&&!(untilRisk>0&&untilRisk<=margin)
  if(el.hidden!==hide)el.hidden=hide
  if(el.hidden)return
- const label=vehicle.following?'後方還有車':vehicle.sidewalk?(danger?'機車！先等等':'機車駛入'):vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
+ const label=vehicle.split?'機車鑽縫！':vehicle.following?'後方還有車':vehicle.sidewalk?(danger?'機車！先等等':'機車駛入'):vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
  if(el.textContent!==label)el.textContent=label
  el.classList.toggle('right',vehicle.dir<0)
  el.classList.toggle('danger',danger)
@@ -674,6 +703,7 @@ function updateScene(){
   const path=cutPath(r,time)
   r.along=path.along;r.z=r.baseZ+path.offset
   r.root.rotation.y=path.yaw
+  if(r.chassis)r.chassis.rotation.x=r.dir*path.bank
   r.root.position.set(r.dir*path.along,0,r.z);r.root.visible=lanes[r.index].root.visible
   for(const wheel of r.wheels)wheel.rotation.z=-r.speed*time/r.R
  }

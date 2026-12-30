@@ -4,11 +4,13 @@
 
 從台北出發，沿斑馬線穿越台灣八個雨天街景。每關先跳過人行道，再一跳過一條車道。全程 43 條車道，共 51 跳。背景為取材自台灣的原創場景，並非實際路口測繪。
 
-![台北街頭的駕駛對白](outputs/FrogRush-preview.jpg)
+![基隆關卡的藍色機車從車縫切出](outputs/FrogRush-preview.jpg)
 
 點擊畫面或按空白鍵跳躍。上方視窗的黃色箭頭標出過街位置。小心騎上人行道的青綠色機車，以及從路邊逆向切出的橘色機車。
 
 從花蓮開始，車隊中可能有兩到三輛車緊跟。先看清最後一輛車，再找起跳時機。橘色逆向機車會搶進車流空檔。駕駛遇到切車或跟車時會冒出對話氣泡，喇叭聲需在第一次互動後才會播放。
+
+藍色機車會在同向車流之間加速超車，再從車縫切進斑馬線。撞車後，結算畫面會依照事故情境抽出一句駕駛或騎士的藉口，並另外標出實際碰撞原因。
 
 停在原地太久，紅色機車可能直接衝向青蛙。先看左右方向，等底部出現「現在跳」時立即點一下。暫停期間不會計時。
 
@@ -30,6 +32,8 @@ npm ci --prefix work
 node work/build.cjs
 node work/directions.mjs
 node work/risk.mjs
+node work/filter-test.mjs
+node work/filter-play.cjs
 node work/hazards-test.cjs
 node work/check.cjs
 node work/road-touch.cjs

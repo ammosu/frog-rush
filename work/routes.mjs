@@ -78,12 +78,36 @@ export function kerbSpec(spec,index,count,level){
 
 // Along is positive after passing the crossing. The yaw follows the tangent
 // of the exact centre path, including the turn back to the kerb.
+// The rider follows the divider between two parallel streams and merges
+// into the space behind the last vehicle in a group. Skip alternate gaps.
+export function filterSpec(lanes,i,level){
+ const lead=lanes[i],next=lanes[i+1]
+ if(i===0||!next||lead.dir!==next.dir)return null
+ const mid=Math.floor(lanes.length/2)
+ if(i!==mid&&i!==1)return null
+ const tail=lead.followers?.at(-1)||lead
+ const first=((.5-lead.phase+1)%1)*lead.period
+ const spacing=(tail.bike?6.3:8.25)/lead.speed
+ const arrival=first+(tail.delay||0)+spacing+(level<2?lead.period:0)
+ const period=lead.period*2
+ return {split:true,type:'scooter',bike:true,color:0x1674ff,dir:lead.dir,
+  speed:Math.max(lead.speed,next.speed)*1.27,period,arrival,phase:((.5-arrival/period)%1+1)%1}
+}
 export function passTime(r,turn){
  return r.arrival+r.period*turn+(r.jitter||0)*[0,1,-.85,.38,-1,.7][(turn%6+6)%6]
 }
 export function cutPath(r,t){
  const turn=Math.round((t-r.arrival)/r.period)
  const along=(t-passTime(r,turn))*r.speed
+ if(r.split){
+  // The frog rests on the divider. Merge before reaching it, then
+  // return to the seam only once both wheels have cleared the crossing.
+  const q=Math.max(0,Math.min(1,(10-Math.abs(along))/7.4))
+  const offset=-2.48+1.33*q*q*(3-2*q)
+  const slope=-Math.sign(along)*1.33*6*q*(1-q)/7.4
+  const bank=.105*Math.sin(2*Math.PI*q)
+  return {along,offset,slope,bank,yaw:Math.atan2(-slope,r.dir)}
+ }
  const deep=(turn%3+3)%3!==1
  const start=deep?5.95:5.45,end=deep?.18:.8
  const q=Math.max(0,Math.min(1,(start-Math.abs(along))/(start-end)))
