@@ -1,0 +1,111 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Frog Rush • 雨夜快跳</title>
+<style>
+html{touch-action:none}
+*{box-sizing:border-box;user-select:none}body{margin:0;background:#081115;color:#fffbef;font: bold 16px 'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;touch-action:none;overflow:hidden}
+#street,canvas,#shade,main{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#street{background:center center/100% 100% url(data:image/png;base64,TAIPEI);filter:brightness(.76);transform-origin:50% 50%}
+@media(max-aspect-ratio: 3/2){#street{background-size:auto 100%}}
+#street.away{background-image:url(data:image/png;base64,CITIES);background-size:max(100vw,170vh) var(--size);background-position:center var(--offset)}
+#street.away::before{content:"";position:absolute;inset:0 0 var(--road) 0;background-image:inherit;background-position:center var(--sky-y);background-size:max(100vw,170vh) var(--sky-h)}
+#shade{background:linear-gradient(#020911c9,transparent 25%,transparent 76%,#02090ede),radial-gradient(ellipse,transparent 50%,#0005)}
+header{display:flex;align-items:flex-start;gap:10px;--edge:clamp(18px,4vmin,50px);padding:max(var(--edge),env(safe-area-inset-top)) max(var(--edge),env(safe-area-inset-right)) 0 max(var(--edge),env(safe-area-inset-left))}
+header>div{min-width:0;margin-right:auto}
+header button{flex:none;position:relative}
+/* Keep the circular artwork, with a full 44px square touch target. */
+header button::before{content:'';position:absolute;inset:-1px}
+#sound{z-index:1}
+h1{margin:0;width:clamp(150px,26vmin,348px);max-width:100%;filter:drop-shadow(0 2px 3px #000b)}
+h1 svg{display:block;width:100%;height:auto}
+button{border:1px solid #fff5;background:#03101794;color:inherit;border-radius:50%;width:44px;height:44px;cursor:pointer;pointer-events:auto;display:grid;place-items:center}
+button:hover{background:#375052}svg{width:21px;height:21px;fill:currentColor}
+button:focus-visible{outline:3px solid #fffbef;outline-offset:3px;box-shadow:0 0 0 7px #03111bcc}
+#pause:disabled{visibility:hidden}
+#place{font-size:clamp(14px,1.65vmin,19px);letter-spacing:.14em;margin-top:10px;text-shadow:0 1px 3px #000,0 0 6px #000}
+#prompt{position:absolute;bottom:max(4%,env(safe-area-inset-bottom));width:100%;text-align:center;letter-spacing:.09em;text-shadow:0 1px 3px #000,0 2px 8px #000;font-size:clamp(15px,2.4vmin,25px)}
+#prompt:before{content:'';display:block;width:9px;height:9px;border:solid #fff;border-width:3px 0 0 3px;transform:rotate(45deg);margin:0 auto 4px}
+#warning{position:absolute;top:61%;transform:translateY(-50%);left:max(3%,env(safe-area-inset-left));font-size:clamp(14px,2.2vmin,21px);letter-spacing:.06em;line-height:1.5;color:#ffdb87;background:#0b1119eb;padding:.32em .72em;border-radius:6px;border-left:3px solid currentColor;box-shadow:0 2px 8px #0006}
+#warning.right{left:auto;right:max(3%,env(safe-area-inset-right));border-left:none;border-right:3px solid currentColor}
+#warning.danger{color:#ff8764}
+#warning:after,#warning.right:before{content:'';display:inline-block;width:.46em;height:.46em;border:solid currentColor;border-width:.18em .18em 0 0;transform:rotate(45deg);margin:0 .12em .05em .35em}
+#warning.right:before{transform:rotate(-135deg);margin:0 .35em .05em .12em}
+#warning.right:after{display:none}
+#warning:not([hidden])+#prompt:before{visibility:hidden}
+#warning[hidden]+#prompt .wait,#warning:not([hidden])+#prompt .go,#prompt .short,#prompt br{display:none}
+#tip{font-size:clamp(15px,2vmin,21px);text-align:center;line-height:1.5}
+#advice{color:#ffdb87}
+#tip,#prompt{padding-inline:max(12px,env(safe-area-inset-left),env(safe-area-inset-right));text-wrap:balance}
+#panel{position:fixed;inset:0;background:#03111bbe;display:grid;align-content:center;justify-items:center;gap:20px;backdrop-filter:blur(5px)}
+#panel[hidden]{display:none}h2{font-size:clamp(36px,8vmin,90px);margin:0;font-weight:900}
+#action{border:none;border-radius:8px;background:#ff6539;color:#091217;padding:0 32px;width:auto;height:54px;font:inherit;font-size:18px;letter-spacing:.06em}
+@media(hover:hover){#action:hover{background:#ff845d}}
+#action:active{background:#ff572d}
+#meter{display:flex;gap:5px;margin-top:10px}i{background:#ffffff80;box-shadow:0 1px 4px #000c;height:4px;width:22px;transform:skew(-20deg)}i.on{background:#cbff83}
+@media(max-height:520px){
+ #panel{gap:clamp(5px,calc(10vh - 18px),12px)}
+ #place{margin-top:6px;font-size:13px;letter-spacing:.1em}
+ #meter{margin-top:6px}
+ #prompt:before{display:none}
+ #prompt{bottom:max(3%,env(safe-area-inset-bottom));line-height:1.15}
+}
+/* Reserve the home indicator and the button's keyboard focus ring. */
+@media(max-height:260px){
+ #panel{padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);gap:5px;line-height:1.2}
+ #tip{line-height:1.35}
+ #action{height:48px}
+ #warning{top:56%}
+}
+@media(max-width:460px) and (max-height:340px){
+ #pause:disabled{display:none}
+}
+/* Keep the prompt beside the frog. Use shorter copy only when a line
+   cannot hold eight characters at the player's reading size. */
+@media(min-width:400px) and (min-aspect-ratio:3/2) and (max-height:340px){
+ #prompt{container-type:inline-size;left:calc(50% + 23vh);right:max(16px,env(safe-area-inset-right));width:auto;padding:0;line-height:1.2;letter-spacing:.02em;bottom:max(6%,env(safe-area-inset-bottom))}
+ #prompt br{display:inline}
+ @container (max-width:8.2em){
+  #prompt .full{display:none}
+  #prompt .short{display:inline}
+ }
+}
+@media(min-width:400px) and (max-width:499px) and (min-aspect-ratio:3/2) and (max-height:340px){
+ #prompt{font-size:14px;letter-spacing:0}
+}
+@media(max-width:380px){#place{font-size:13px;letter-spacing:.08em}#meter{gap:4px}i{width:min(6vw,22px)}}
+
+#street:not(.away){background-size:max(100vw,152vh) 152%;background-position:center 93%;filter:brightness(.84)}
+#shade{background:linear-gradient(#020911d9,transparent 24%,transparent 76%,#02090ede),radial-gradient(ellipse,transparent 54%,#0004)}
+#warning{top:68%}
+#scope{position:fixed;border:1px solid #fff9;border-radius:5px;box-shadow:0 4px 12px #0006;pointer-events:none}
+#scope:before,#scope:after{position:absolute;content:'';left:50%;transform:translateX(-50%);border:7px solid transparent;border-top:9px solid #ffcf69;top:0}
+#scope:after{transform:translateX(-50%) rotate(180deg);bottom:0;top:auto}
+#scope span{position:absolute;top:100%;margin-top:3px;left:50%;transform:translateX(-50%);font-size:13px;letter-spacing:.08em;white-space:nowrap;text-shadow:0 1px 3px #000,0 0 6px #000;background:#091318ca;padding:2px 10px;border-radius:3px}
+
+#scope.hazard{border-color:#ff793f}
+#scope.hazard span{background:#8c2b0b;color:#fff}
+#scope{z-index:1}
+#panel{z-index:2}
+#shade{background:linear-gradient(#02091180,transparent 20%,transparent 76%,#02090ede),radial-gradient(ellipse,transparent 50%,#0003)}
+</style><body><div id="street"></div><canvas id="world"></canvas><canvas id="rain"></canvas><div id="shade"></div>
+<main><header><div><h1 aria-label="FROG RUSH"><svg aria-hidden="true" viewBox="0 0 218 30">
+<g transform="translate(7 0) skewX(-13)" fill-rule="evenodd">
+<path fill="#ff592b" d="M0 0h5v30H0zM8 0h5v30H8zM16 0h5v30h-5z"/>
+<path d="M28 0h18v6H35v6h9v6h-9v12h-7z"/>
+<path id="rush-r" d="M49 0h14l5 5v10l-4 4 5 11h-8l-4-10h-1v10h-7zM56 6v8h4l1-1V7l-1-1z"/>
+<path d="M76 0h10l5 5v20l-5 5H76l-5-5V5zM79 6l-1 1v16l1 1h4l1-1V7l-1-1z"/>
+<path d="M99 0h11l4 4v6h-7V7l-1-1h-4l-1 1v16l1 1h5v-6h-3v-5h10v17H99l-5-5V5z"/>
+<use href="#rush-r" x="75"/>
+<path d="M146 0h7v23l1 1h4l1-1V0h7v25l-5 5h-10l-5-5z"/>
+<path d="M174 0h10l4 4v5h-7V6h-5v5l12 4v10l-5 5h-10l-4-4v-5h7v3h5v-5l-12-4V5z"/>
+<path d="M191 0h7v12h5V0h7v30h-7V18h-5v12h-7z"/>
+</g></svg></h1><div id="place"></div><div id="meter"></div></div>
+<button id="sound" aria-label="靜音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 9H6L12 4V20L6 15H2Z"/><path id="waves" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
+<button id="pause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M5 4H10V20H5ZM14 4H19V20H14Z"/></svg></button></header>
+<div id="scope"><span></span></div><div id="warning" hidden></div>
+<div id="prompt">
+ <span>
+  <span class="go"><span class="full">看上方車流，點一下<br>沿斑馬線跳躍</span><span class="short">看準空檔<br>點擊跳躍</span></span>
+  <span class="wait"><span class="full">等警示消失，<br>再點一下跳躍</span><span class="short">警示消失<br>再點一下</span></span>
+ </span>
+</div>
+<section id="panel" hidden><div id="detail"></div><h2></h2><div id="tip" hidden><div id="impactLane"></div><div id="advice"></div></div><button id="action"></button></section></main>
+<script>/*GAME*/</script></body></html>
