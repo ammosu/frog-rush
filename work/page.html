@@ -78,6 +78,9 @@ button:focus-visible{outline:3px solid #fffbef;outline-offset:3px;box-shadow:0 0
 #street:not(.away){background-size:max(100vw,152vh) 152%;background-position:center 93%;filter:brightness(.84)}
 #shade{background:linear-gradient(#020911d9,transparent 24%,transparent 76%,#02090ede),radial-gradient(ellipse,transparent 54%,#0004)}
 #warning{top:68%}
+#rear{position:fixed;border:1px solid #d4ebffa6;border-radius:4px;pointer-events:none;box-shadow:0 3px 10px #0006}
+#rear span{position:absolute;bottom:100%;margin-bottom:2px;left:0;font-size:12px;background:#091318cf;padding:2px 7px;border-radius:3px}
+#rear:after{content:'';position:absolute;left:50%;transform:translateX(-50%);top:0;border:5px solid transparent;border-top:7px solid #ffcf69}
 #scope{position:fixed;border:1px solid #fff9;border-radius:5px;box-shadow:0 4px 12px #0006;pointer-events:none}
 #scope:before,#scope:after{position:absolute;content:'';left:50%;transform:translateX(-50%);border:7px solid transparent;border-top:9px solid #ffcf69;top:0}
 #scope:after{transform:translateX(-50%) rotate(180deg);bottom:0;top:auto}
@@ -138,10 +141,10 @@ button:focus-visible{outline:3px solid #fffbef;outline-offset:3px;box-shadow:0 0
 </g></svg></h1><div id="place"></div><div id="meter"></div></div>
 <button id="sound" aria-label="靜音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 9H6L12 4V20L6 15H2Z"/><path id="waves" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
 <button id="pause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M5 4H10V20H5ZM14 4H19V20H14Z"/></svg></button></header>
-<div id="shout" hidden></div><div id="scope"><span></span></div><div id="jumpHints"><div id="rush" role="status" hidden></div><div id="warning" hidden></div>
+<div id="rear" hidden><span>↓ 後方</span></div><div id="shout" hidden></div><div id="scope"><span></span></div><div id="jumpHints"><div id="rush" role="status" hidden></div><div id="warning" hidden></div>
 <div id="prompt">
  <span>
-  <span class="go"><span class="full">留意機車，點一下<br>跳到路緣</span><span class="short">看準空檔<br>點擊跳躍</span></span>
+  <span class="go"><span class="full">點一下向前跳，<br>滑動或按方向鍵自由跳</span><span class="short">點擊前跳<br>滑動轉向</span></span>
   <span class="wait"><span class="full">等警示消失，<br>再點一下跳躍</span><span class="short">警示消失<br>再點一下</span></span>
  </span>
 </div>

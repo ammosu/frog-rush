@@ -6,7 +6,7 @@ try{
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  await p.addInitScript(()=>{let cb=[],t;window.requestAnimationFrame=f=>cb.push(f);window.tick=n=>{t??=performance.now();while(n--){const a=cb;cb=[];t+=40;a.forEach(f=>f(t))}}})
- await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.8.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
+ await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.9.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
  const tick=n=>p.evaluate(n=>tick(n),n)
  const shot=name=>p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:91})
  const hop=async()=>{await p.mouse.click(480,430);await tick(18)}

@@ -203,11 +203,11 @@ export function cutPath(r,t){
 }
 
 // Next overlap of this vehicle with the frog's path, including its rear.
-export function crossing(l,time,hopSeconds=.68,windup=.12,travel=.78,stride=5){
+export function crossing(l,time,hopSeconds=.68,windup=.12,travel=.78,stride=5,x=0){
  const middle=hopSeconds*(windup+travel*.5)
  const reach=hopSeconds*travel*(l.bike?.76:1.58)/stride
  const halfPass=(l.bike?2.33:3.84)/l.speed
- const center=middle+(.5-((time+middle)/l.period+l.phase)%1)*l.period
+ const center=middle+(.5-wrap((time+middle-x*l.dir/l.speed)/l.period+l.phase))*l.period
  const enter=Math.max(middle-reach,center-halfPass)
  const leave=Math.min(middle+reach,center+halfPass)
  const untilRisk=center-halfPass-(middle+reach)
@@ -215,16 +215,18 @@ export function crossing(l,time,hopSeconds=.68,windup=.12,travel=.78,stride=5){
 }
 // Test the actual oriented scooter against the jumping frog. Sample in
 // simulation time, then refine first contact regardless of display FPS.
-export function cutCrossing(r,t,hop,windup,travel,stride){
+export function cutCrossing(r,t,hop,windup,travel,stride,x=0,direction=1){
  const turn=Math.round((t+hop*.5-r.arrival)/r.period)
  const centre=passTime(r,turn)-t
  if(skipped(r,turn))return {hit:Infinity,untilRisk:Infinity}
  const turning=r.uturn&&(turn+r.turnOffset)%2===0
- const bound=turning?.72:2.46/r.speed
+ const bound=turning?.84:(2.46+Math.abs(x))/r.speed
  const start=Math.max(0,centre-bound),end=Math.min(hop,centre+bound)
  function contact(dt){
-  const {along,offset,slope,yaw,uturn}=cutPath(r,t+dt)
-  const dz=stride*(.5-Math.max(0,Math.min(1,(dt/hop-windup)/travel)))-offset
+  const path=cutPath(r,t+dt)
+  const {offset,slope,yaw,uturn}=path
+  const along=path.along-x*r.dir
+  const dz=direction*stride*(.5-Math.max(0,Math.min(1,(dt/hop-windup)/travel)))-offset
   if(uturn){
    const x=-along*r.dir,c=Math.cos(yaw),s=Math.sin(yaw)
    return Math.abs(x*c-dz*s)<=2.33&&Math.abs(x*s+dz*c)<=.76
@@ -232,7 +234,7 @@ export function cutCrossing(r,t,hop,windup,travel,stride){
   const scale=Math.hypot(1,slope)
   return Math.abs(-along+dz*slope)<=2.33*scale && Math.abs(dz+along*slope)<=.76*scale
  }
- const samples=Math.ceil((end-start)*(turning?500:4000))||1
+ const samples=Math.ceil((end-start)*4000)||1
  for(let k=0;k<=samples&&start<=end;k++){
   let hi=start+(end-start)*k/samples
   if(!contact(hi))continue

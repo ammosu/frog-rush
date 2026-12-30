@@ -97,9 +97,9 @@ function footSpray(scene,{age,left,right,strike}){
  beads.renderOrder=3
  beads.frustumCulled=false
  scene.add(beads)
- return (z,pixels)=>{
+ return (z,pixels,x)=>{
   beads.visible=age.value<.36
-  beads.position.z=z
+  beads.position.set(x,0,z)
   focal.value=pixels
  }
 }
@@ -113,7 +113,7 @@ export function frogWater(scene,root,lights){
  const target=new T.WebGLRenderTarget(240,160)
  const uniforms={
   mirror:{value:target.texture},grain:{value:grain},project:{value:new T.Matrix4()},
-  lift:{value:0},age:{value:1},strike:{value:0},
+  lift:{value:0},age:{value:1},strikeX:{value:0},strike:{value:0},
   left:{value:lights[0].color},right:{value:lights[1].color}
  }
  const mat=new T.ShaderMaterial({
@@ -132,7 +132,7 @@ export function frogWater(scene,root,lights){
    varying vec4 reflected;
    varying vec2 road;
    uniform sampler2D mirror,grain;
-   uniform float lift,age,strike;
+   uniform float lift,age,strike,strikeX;
    uniform vec3 left,right;
    void main(){
     vec2 uv=.5+.5*reflected.xy/reflected.w;
@@ -149,7 +149,7 @@ export function frogWater(scene,root,lights){
     vec3 stripe=vec3(0.);
     if(wave>0.){
      for(int i=0;i<2;i++){
-      vec2 delta=road-vec2(i==0?-.48:.48,strike+.34);
+      vec2 delta=road-vec2(strikeX+(i==0?-.48:.48),strike+.34);
       float d=length(delta);
       vec2 normal=delta/max(.001,d);
       float gap=d-(.11+1.86*age)+.028*noise.y;
@@ -179,9 +179,10 @@ export function frogWater(scene,root,lights){
  const patch=new T.Mesh(new T.PlaneGeometry(3.4,4.8).rotateX(-Math.PI/2),mat)
  patch.renderOrder=1
  scene.add(patch)
- return (renderer,cam,age,strike,light)=>{
-  patch.position.set(0,.003,root.position.z+.85)
+ return (renderer,cam,age,strike,light,x=0)=>{
+  patch.position.set(root.position.x,.003,root.position.z+.85)
   eye.position.copy(cam.position)
+  eye.position.x=root.position.x
   eye.position.y*=-1
   eye.rotation.x=Math.atan2(cam.position.y+.49+root.position.y,cam.position.z-root.position.z)
   eye.updateMatrixWorld()
@@ -189,7 +190,8 @@ export function frogWater(scene,root,lights){
   uniforms.lift.value=root.position.y
   uniforms.age.value=Math.min(age,1)
   uniforms.strike.value=strike
-  spray(strike,renderer.domElement.height*.5*cam.projectionMatrix.elements[5])
+  uniforms.strikeX.value=x
+  spray(strike,renderer.domElement.height*.5*cam.projectionMatrix.elements[5],x)
   light(eye)
   renderer.setRenderTarget(target)
   renderer.render(scene,eye)

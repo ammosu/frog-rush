@@ -19,16 +19,16 @@ for(const [city,{lanes,name}] of routes.entries()){
     if(dx<(l.bike?2:3.6)+2*c+.48*s)clearance=Math.min(clearance,Math.abs(offset)-(l.bike?.5:1.34)-.48*c-2*s)
     assert(Math.abs(Math.tan(yaw)+slope*r.dir)<1e-6)
    }
-   for(let k=-90;k<22;k++){
+   for(const [side,dir] of [[0,1],[-1.35,1],[1.35,1],[0,-1],[-1.35,-1],[1.35,-1]])for(let k=-120;k<55;k+=side===0&&dir===1?1:7){
     const t=T+k/100
     let expected=Infinity
     for(let ms=0;ms<=6800;ms++){
      const dt=ms/10000,p=cutPath(r,t+dt)
-     const dz=2.5-5*Math.min(1,Math.max(0,(dt/.68-.12)/.78))-p.offset
-     const x=-p.along*r.dir
+     const dz=dir*(2.5-5*Math.min(1,Math.max(0,(dt/.68-.12)/.78)))-p.offset
+     const x=side-p.along*r.dir
      if(Math.abs(x*Math.cos(p.yaw)-dz*Math.sin(p.yaw))<2.33&&Math.abs(x*Math.sin(p.yaw)+dz*Math.cos(p.yaw))<.76){expected=dt;break}
     }
-    const {hit}=cutCrossing(r,t,.68,.12,.78,5)
+    const {hit}=cutCrossing(r,t,.68,.12,.78,5,side,dir)
     assert(hit===expected||Math.abs(expected-hit)<.002,[name,i,k,expected,hit].join('/'))
     trials++
    }

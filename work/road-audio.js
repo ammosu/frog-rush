@@ -53,8 +53,8 @@ export function roadAudio(){
    mix?.clearCues()
    mix?.weather(city)
   },
-  frame(lanes,step,depth){
-   if(context?.state==='running')mix?.frame(lanes,step,depth)
+  frame(lanes,step,depth,playerX){
+   if(context?.state==='running')mix?.frame(lanes,step,depth,playerX)
   },
   cue(name){if(context?.state==='running')mix?.cue(name)},
   stop(){mix?.stop()}
@@ -141,14 +141,14 @@ function makeMix(ctx){
    ease(rain.gain,[.64,.53,.96,.73][level],.15)
   }
  }
- function frame(lanes,step,depth){
+ function frame(lanes,step,depth,playerX){
   // Follow the rendered coordinates, including low-FPS frames and retries.
   // Recycle by lane index so the next lane keeps its voice during a hop.
   for(let i=step;i<step+4;i++){
    const extra=i===step+3
    const v=voices[extra?3:i%3],l=extra?lanes[step]?.rogue:(lanes[i]?.nearest||lanes[i])
    if(!l?.root.visible){quiet(v);continue}
-   const x=l.root.position.x,along=x*l.dir,z=Math.abs(l.z+depth)
+   const x=l.root.position.x-playerX,along=x*l.dir,z=Math.abs(l.z+depth)
    const range=Math.min(1,(l.period*l.speed*.5-Math.abs(x))/4)
    if(range<=0){quiet(v);continue}
    const near=range*range/(1+(z/4.5)**2)
