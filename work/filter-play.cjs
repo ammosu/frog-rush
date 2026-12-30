@@ -6,7 +6,7 @@ try{
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  await p.addInitScript(()=>{let cb=[],t;window.requestAnimationFrame=f=>cb.push(f);window.tick=n=>{t??=performance.now();while(n--){const a=cb;cb=[];t+=40;a.forEach(f=>f(t))}}})
- await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.6.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
+ await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.7.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
  const tick=n=>p.evaluate(n=>tick(n),n)
  const shot=name=>p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:91})
  const hop=async()=>{await p.mouse.click(480,430);await tick(18)}
@@ -21,7 +21,8 @@ try{
   assert.equal(await p.locator('#meter .on').count(),2)
   await shot('filtering')
   await p.evaluate(()=>{for(let i=0;i<145;i++){const el=document.querySelector('#warning.danger:not([hidden])');if(el?.innerText.includes('鑽縫'))return;tick(1)}throw Error('no split')})
-  assert.match(await p.locator('#warning').innerText(),/鑽縫/)
+  assert.equal(await p.locator('#warning').isVisible(),false)
+  assert.doesNotMatch(await p.locator('#scope').innerText(),/鑽縫/)
   await shot('filter-entry')
   await hop()
   assert.match(await p.locator('#impactLane').innerText(),/鑽縫/)

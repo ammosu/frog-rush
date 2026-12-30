@@ -189,6 +189,7 @@ for(let i=0;i<5;i++){
 }
 scene.add(miniPaint)
 const scopeCam=new T.OrthographicCamera(-17,17,3,-3,.1,70)
+const guided=()=>level<4
 function overview(){
  const l=lanes[step],box=$('scope')
  box.hidden=!l
@@ -197,9 +198,10 @@ function overview(){
  const w=Math.floor(Math.min(narrow?W*.93:W*.49,H*1.14,870))
  const h=Math.ceil(w*.155),x=Math.floor((W-w)/2),y=narrow?Math.max(106,H*.135):Math.round(H*.028)
  const rogue=l.rogue,alert=rogue&&rogue.along>-17&&rogue.along<3.2
- box.classList.toggle('hazard',!!alert||(l.sidewalk&&Math.abs(l.root.position.x)<12))
+ box.classList.toggle('hazard',guided()&&(!!alert||(l.sidewalk&&Math.abs(l.root.position.x)<12)))
  const incoming=threat&&intruder.root.visible&&!threat.escaped
- const label=!incoming&&alert&&rogue.split?'第 '+step+' 車道　'+(rogue.dir>0?'左方機車鑽縫 →':'← 右方機車鑽縫'):incoming?(threat.dir>0?'左方機車逼近 →':'← 右方機車逼近'):l.sidewalk?('人行道　'+(Math.abs(l.root.position.x)<12?(l.dir>0?'左側機車駛入 →':'← 右側機車駛入'):'留意機車')):'第 '+step+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
+ const direction=l.dir>0?'左側來車 →':'← 右側來車'
+ const label=!guided()?(l.sidewalk?'人行道':'第 '+step+' 車道　'+direction):!incoming&&alert&&rogue.split?'第 '+step+' 車道　'+(rogue.dir>0?'左方機車鑽縫 →':'← 右方機車鑽縫'):incoming?(threat.dir>0?'左方機車逼近 →':'← 右方機車逼近'):l.sidewalk?('人行道　'+(Math.abs(l.root.position.x)<12?(l.dir>0?'左側機車駛入 →':'← 右側機車駛入'):'留意機車')):'第 '+step+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):direction)
  if(box.firstChild.textContent!==label)box.firstChild.textContent=label
  Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
  const extent=incoming?Math.max(26,l.speed*1.35):l.sidewalk?22:Math.max(l.rogue?18:16,l.speed*1.28)
@@ -284,7 +286,7 @@ function flashRush(){
  const el=$('rush'),r=threat
  const active=!!(r&&!r.escaped&&time>=r.launch&&state==='play'&&!jump)
  el.hidden=!active
- $('scope').classList.toggle('rushing',active)
+ $('scope').classList.toggle('rushing',guided()&&active)
  if(!active)return
  const go=time>=r.go
  el.classList.toggle('go',go)
@@ -373,6 +375,7 @@ function loadCity(){
  scene.add(intruder.root);intruder.root.traverse(m=>m.layers.enable(23));wetRoad(intruder,danger.color,rain[climate],film.signs)
 }
 function reset(){
+ $('jumpHints').hidden=!guided()
  loadCity()
  talk=null;reply=null;nextLine=.2;shout.hidden=true
  sound.reset(climate)
@@ -492,12 +495,12 @@ function panel(mode){
   const lane=impactVehicle||lanes[step],side=lane.dir>0?'左':'右'
   const cause=lane.following?'跟車太近':lane.root.position.x*lane.dir>0?'車尾未過':'車頭逼近'
   $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.split?'機車鑽縫・':lane.kerb?'逆向機車切出・':lane.following?'後車追上・':'')+side+'側來車'
-  $('advice').textContent=cause+'，等警示消失再跳'
+  $('advice').textContent=guided()?cause+'，等警示消失再跳':cause
   showExcuse(lane)
-  if(lane.split)$('advice').textContent='藍色機車從車縫切出，等車尾過線再跳'
+  if(lane.split)$('advice').textContent=guided()?'藍色機車從車縫切出，等車尾過線再跳':'藍色機車從車縫切出'
   if(lane===intruder){
    $('impactLane').textContent=(step?'路口':'人行道')+'・'+side+'側機車衝入'
-   $('advice').textContent='停留太久了！看到「現在跳」就要跳開'
+   $('advice').textContent=guided()?'停留太久了！看到「現在跳」就要跳開':'停留太久，被衝來的紅色機車撞上'
   }
  }
  document.querySelector('h2').textContent=mode==='pause'?'暫停・選關':won?(level===routes.length-1?'全程通關':'安全抵達'):'撞上了！'

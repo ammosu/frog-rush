@@ -37,10 +37,11 @@ const assert=require('node:assert/strict')
   assert.equal(await p.locator('h2').innerText(),'撞上了！')
   await tap('#action')
   for(let level=0;level<routes.length;level++){
+   if(await p.locator('#jumpHints').evaluate(e=>e.hidden)!==(level>=4))throw Error('wrong hint mode')
    await tick(1)
    for(let lane=0;lane<=routes[level].lanes.length;lane++){
-    // Play by screen cues only, even if a city's traffic plan changes.
-    for(let wait=0;await p.locator('#warning').isVisible();wait++){
+    // Read internal timing even when the entire hint container is hidden.
+    for(let wait=0;await p.locator('#warning').evaluate(e=>!e.hidden);wait++){
      assert(wait<65,'no safe signal')
      await tick(5)
     }

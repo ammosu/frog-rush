@@ -8,13 +8,17 @@ const assert=require('node:assert/strict')
  p.on('pageerror',e=>errors.push(e.message))
  await p.addInitScript(()=>{let cb=[],t;window.requestAnimationFrame=f=>cb.push(f);window.tick=n=>{t??=performance.now();while(n--){const a=cb;cb=[];t+=40;a.forEach(f=>f(t))}}})
  const live=process.argv[2]==='live'
- await p.goto(live?'https://ammosu.github.io/frog-rush/?v=1.6.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
+ await p.goto(live?'https://ammosu.github.io/frog-rush/?v=1.7.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
  const tick=n=>p.evaluate(n=>tick(n),n)
  const shot=async name=>p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:90})
  const tap=()=>p.mouse.click(440,370)
  async function waitForGo(){
   const frames=await p.evaluate(()=>{let n=0;while(!document.querySelector('#rush.go:not([hidden])')&&n<550){window.tick(1);n++}return n})
   assert(frames<550,'missing dodge window')
+  if(await p.locator('#place').innerText().then(s=>s.includes('高雄'))){
+   assert.equal(await p.locator('#rush').isVisible(),false)
+   assert.equal(await p.locator('#scope.rushing, #scope.hazard').count(),0)
+  }else assert(await p.locator('#rush').isVisible())
   console.log('dodge at',frames*.04)
  }
  await tick(19)
