@@ -2,6 +2,7 @@ const {chromium}=require('playwright')
 const {pathToFileURL}=require('url'),path=require('path')
 const assert=require('node:assert/strict')
 ;(async()=>{
+ const {routes}=await import("./routes.mjs")
  const b=await chromium.launch({channel:'chrome',headless:true})
  try{
   const p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true,deviceScaleFactor:2,offline:true})
@@ -34,20 +35,21 @@ const assert=require('node:assert/strict')
   await tick(44)
   assert.equal(await p.locator('h2').innerText(),'撞上了！')
   await tap('#action')
-  for(let level=0;level<4;level++){
+  for(let level=0;level<routes.length;level++){
    await tick(1)
-   for(let lane=0;lane<5+level;lane++){
+   for(let lane=0;lane<=routes[level].lanes.length;lane++){
     // Play by screen cues only, even if a city's traffic plan changes.
     for(let wait=0;await p.locator('#warning').isVisible();wait++){
      assert(wait<36,'Warning stayed on for over 3 seconds')
      await tick(5)
     }
-    if(lane===0&&level===3)await frame('ny')
+    if(lane===0&&level===routes.length-1)await frame('kh')
     await p.touchscreen.tap(195,500)
     await tick(15)
     if(!lane){
      await tap('#pause')
-     assert.equal(await p.locator('h2').innerText(),'暫停')
+     assert.equal(await p.locator('h2').innerText(),'暫停・選關')
+     if(level===0)await frame("chooser")
      await tick(48)
      assert.equal(await jumps(),0)
      await tap('#action')
@@ -57,14 +59,14 @@ const assert=require('node:assert/strict')
     await tick(28)
     assert.equal(await jumps(),lane+1)
    }
-   assert.equal(await p.locator('h2').innerText(),level===3?'全程通關':'安全抵達')
-   if(level===3)await frame('complete')
+   assert.equal(await p.locator('h2').innerText(),level===routes.length-1?'全程通關':'安全抵達')
+   if(level===routes.length-1)await frame('complete')
    await tap('#action')
   }
   await tick(1)
   assert.equal(await jumps(),0)
   assert.match(await p.locator('#place').innerText(),/台北/)
   assert.deepEqual(errors.slice(0,3),[])
-  console.log('Touch 390x844 @2x, offline 60 Hz steps: collision, retry, 26 jumps, 4 midair pauses, repeated taps, all cities, return passed')
+  console.log('Touch 390x844 @2x, offline 60 Hz steps: collision, retry, 51 jumps, 8 midair pauses, repeated taps, all cities, return passed')
  }finally{await b.close()}
 })()

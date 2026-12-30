@@ -8,50 +8,33 @@ function lane(type,color,velocity,period,first){
  }
 }
 
-export const routes=[
- {
-  name:'台北',street:'林森北路',lights:[0xffbe8a,0xc5efff,0xd6e3f0],
-  lanes:[
-   lane('scooter',0xbc2520,10,3.60,3.60*.33),
-   lane('taxi',0xf7b321,8.56,3.77,3.77*.03),
-   lane('car',0xcce3ee,-8.92,3.94,3.94*.19),
-   lane('scooter',0x197587,-11.08,4.11,4.11*.77)
-  ]
- },
- {
-  name:'東京',street:'櫻雨橫丁',lights:[0xff437f,0x639aff,0xffe6df],
-  lanes:[
-   lane('lantern',0x121d2a,-9.8,3.62,.94),
-   lane('car',0xdee8f6,-10.4,3.54,1.39),
-   lane('courier',0xbc2520,12.2,3.05,.26),
-   lane('car',0x39478d,10.8,3.48,.84),
-   lane('lantern',0x102638,11.2,3.44,2.66)
-  ]
- },
- {
-  name:'曼谷',street:'金塔驟雨',lights:[0xff932c,0x4effad,0xffedad],
-  lanes:[
-   lane('meter',0x00875d,-11.2,3.29,.64),
-   lane('scooter',0xff6914,-13.4,2.79,1.72),
-   lane('courier',0x00a585,-14.6,2.72,.32),
-   lane('meter',0xef186d,11.8,3.23,1.26),
-   lane('scooter',0x3553d0,15.1,2.77,2.18),
-   lane('meter',0x00875d,12.1,3.21,2.74)
-  ]
- },
- {
-  name:'紐約',street:'深夜大道',lights:[0xff614a,0x457fff,0xffeace],
-  lanes:[
-   lane('cab',0xffb013,12.8,3.02,.72),
-   lane('car',0x313947,13.6,2.97,1.67),
-   lane('cab',0xffb013,13.3,2.98,2.83),
-   lane('courier',0x315670,-16.2,2.51,1.49),
-   lane('car',0xdfe3ee,-14.2,2.91,1.2),
-   lane('cab',0xffb013,-14.5,2.89,2.58),
-   lane('cab',0xffb013,-15.1,2.87,.82)
-  ]
- }
+// Each line describes a different road from the near to the far kerb.
+// S scooter, D delivery, C car, T taxi. Speeds are world units per second.
+const stages=[
+ ['台北','林森北路','taipei',0,[0xffbe8a,0xc5efff,0xd6e3f0],'STCS',9.0,3.95,[1.188,.11,.75,3.17]],
+ ['新北','淡水老街','town',1,[0xffc990,0xc6e2fe,0xffe3cc],'SCSD',9.7,3.68,[1.65,2.55,.46,1.12]],
+ ['花蓮','濱海公路','coast',3,[0xc7e4ff,0x91ddf4,0xdce5ff],'DCCS',10.9,3.32,[.68,1.2,2.18,1.78]],
+ ['台南','廟埕燈雨','town',0,[0xff763c,0xffbf72,0xffe9da],'SDTCS',11.3,3.08,[1.4,.57,2.18,1.36,.31]],
+ ['台中','綠園商圈','town',0,[0xffbe81,0x8ae6ff,0xffedd4],'STCDD',12.4,2.78,[1.06,.5,1.76,2.2,1.22]],
+ ['基隆','漁港驟雨','coast',2,[0x77ffd5,0x85b9ff,0xddefff],'DCSTCD',13.1,2.57,[.62,1.78,.48,2.12,.96,1.5]],
+ ['嘉義','夜市路口','market',2,[0xff6d3b,0x65f1ff,0xffd5a5],'SDTDSCD',14.3,2.34,[1.62,.29,1.14,1.98,.56,1.46,.86]],
+ ['高雄','輕軌大道','coast',3,[0xffbb6f,0x91cfff,0xfff5de],'DCTSDTCD',15.6,2.12,[.35,1.07,1.69,.84,1.41,.53,1.78,.91]]
 ]
+const panels=[
+ [2,485,939,941],[2,399,536,1619],[2,375,536,1619],[1082,1436,1616,1619],
+ [542,888,1076,1619],[542,870,1076,1619],[2,469,939,941],[1082,1439,1616,1619]
+]
+const paint=[0xbc2520,0x23877c,0x3a5070,0xe9e6dc,0x978b85,0xc3d8e2,0x324048]
+export const routes=stages.map(([name,street,art,weather,lights,line,speed,gap,phases],index)=>({
+ name,street,art,weather,lights,panel:panels[index],difficulty:['入門','進階','困難','挑戰'][Math.floor(index/2)],
+ lanes:[...line].map((code,j)=>{
+  const type={S:'scooter',D:'courier',T:'taxi',C:'car'}[code]
+  const color=code==='T'?0xf7b321:code==='D'?0xe85c25:paint[(index*3+j*2)%paint.length]
+  const velocity=speed+({S:1,D:1.8,T:-.6,C:0}[code])+.13*(j%3)
+  const period=gap+[.06,-.1,.13,-.05,.09,-.12,.02,.11][j]
+  return lane(type,color,j<Math.floor(line.length/2)?velocity:-velocity,period,phases[j])
+ })
+}))
 
 // Only the two kerb lanes can have a wrong-way rider. Cross in the gap
 // between ordinary vehicles, doubling the headway to leave quiet passes.
@@ -60,7 +43,7 @@ export function kerbSpec(spec,index,count,level){
  const period=2*spec.period
  const gap=((.5-spec.phase+1)%1+.5)*spec.period
  const arrival=index===0?gap:gap+Math.round((count*.95-gap)/spec.period)*spec.period
- return {type:'courier',color:0xff6609,bike:true,dir:-spec.dir,speed:12.5+level*.75,
+ return {type:'courier',color:0xff6609,bike:true,dir:-spec.dir,speed:12.5+level*.7,
   period,arrival,phase:((.5-arrival/period)%1+1)%1,kerb:index===0?1:-1}
 }
 

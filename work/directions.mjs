@@ -3,7 +3,7 @@ import {routes,kerbSpec,cutPath,cutCrossing} from "./routes.mjs"
 let trials=0
 for(const [city,{lanes,name}] of routes.entries()){
  const dirs=lanes.map(x=>x.dir>0?'→':'←').join('')
- assert.equal(dirs,['→→←←','←←→→→','←←←→→→','→→→←←←←'][city])
+ assert.equal(dirs,'→'.repeat(Math.floor(lanes.length/2))+'←'.repeat(Math.ceil(lanes.length/2)))
  for(const [i,l] of lanes.entries()){
   const r=kerbSpec(l,i,lanes.length,city)
   if(i!==0&&i!==lanes.length-1){assert.equal(r,null);continue}

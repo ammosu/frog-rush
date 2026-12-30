@@ -80,6 +80,7 @@ const hopSeconds=.68, windup=.12, travel=.78, stride=5
 let roads=[],extras=[],lanes=[],step=0,time=0,progress=0,jump=false,state='play',level=0,last=performance.now(),W,H,depth=0,muted=false
 const sound=roadAudio()
 const names=routes.map(r=>r.name)
+let climate=0
 function resize(){
  W=Math.max(1,innerWidth);H=Math.max(1,innerHeight);cam.aspect=W/H;cam.fov=W<H?67:58;cam.updateProjectionMatrix()
  // CSS already fills the viewport. Resize the backing store only once.
@@ -118,16 +119,11 @@ function alignStreet(){
  const seam=50+50*Math.tan(Math.atan2(W<H?8.6:6.6,distance)+cam.rotation.x)*cam.projectionMatrix.elements[5]
  const style=street.style
  style.transform='scaleX('+(1+Math.max(0,depth)*.012)+')'
- if(level===0){
-  style.backgroundPosition='center '+(seam-152*485/941)+'vh'
- }else{
-  const y=[0,359,880,1462][level],bot=[0,535,1075,1617][level],unit=(100-seam)/(bot-y)
-  const top=[0,2,540,1081][level],sky=seam/(y-top)
-  style.setProperty('--road',100-seam+'%')
-  style.setProperty('--sky-h',1619*sky+'vh');style.setProperty('--sky-y',-top*sky+'vh')
-  style.setProperty('--size',1619*unit+'vh');style.setProperty('--offset',(seam-y*unit)+'vh')
-  style.backgroundPosition=''
- }
+ const [top,y,bot,total]=routes[level].panel
+ const sky=seam/(y-top),unit=(100-seam)/(bot-y)
+ style.setProperty('--road',100-seam+'%')
+ style.setProperty('--sky-h',total*sky+'vh');style.setProperty('--sky-y',-top*sky+'vh')
+ style.setProperty('--size',total*unit+'vh');style.setProperty('--offset',(seam-y*unit)+'vh')
 }
 function cameraPose(){
  const portrait=W<H,height=frog.root.position.y
@@ -232,7 +228,7 @@ resize()
 onresize=()=>{resize();cameraPose();if(!graphicsLost)draw()}
 function meter(){
  $('meter').innerHTML=lanes.map((_,j)=>'<i class="'+(j<step?'on':'')+'"></i>').join('')
- $('place').textContent='0'+(level+1)+'  /  '+names[level]+'・'+routes[level].street
+ $('place').textContent=(level+1)+'/'+routes.length+' '+names[level]+'・'+routes[level].street+' '+routes[level].difficulty
  $('prompt').hidden=step>0||jump
 }
 let iron,paint,wake
@@ -240,7 +236,8 @@ function loadCity(){
  wake?.dispose()
  paint?.dispose()
  iron?.removeFromParent()
- iron=placeIron(scene,level,stride)
+ climate=routes[level].weather
+ iron=placeIron(scene,0,stride)
  // Copies share their root's resources. Sprite geometry and the texture
  // maps are shared across cities, while several wheels use one material.
  const materials=new Set()
@@ -253,37 +250,37 @@ function loadCity(){
  }
  for(const material of materials)material.dispose()
  lanes=[];extras=[]
- let street=$('street');street.classList.toggle('away',level!==0)
+ let street=$('street');street.className='away '+routes[level].art
  const route=routes[level]
  lights.forEach((light,i)=>light.color.set(route.lights[i]))
  for(const [j,spec] of route.lanes.entries()){
-  const v=traffic(spec,level)
+  const v=traffic(spec,0)
   Object.assign(v,spec,{z:-stride*(j+.5),copies:[]})
   v.root.rotation.y=v.dir>0?0:Math.PI;scene.add(v.root);lanes.push(v)
-  wetRoad(v,spec.color,rain[level],film.signs)
+  wetRoad(v,spec.color,rain[climate],film.signs)
   v.root.traverse(m=>m.layers.enable(j+2))
   const reverse=kerbSpec(spec,j,route.lanes.length,level)
   if(reverse){
-   const r=traffic(reverse,level)
+   const r=traffic(reverse,0)
    Object.assign(r,reverse,{z:v.z,baseZ:v.z,index:j+1,copies:[]})
    r.root.rotation.y=r.dir>0?0:Math.PI
-   scene.add(r.root);wetRoad(r,r.color,rain[level],film.signs)
+   scene.add(r.root);wetRoad(r,r.color,rain[climate],film.signs)
    r.root.traverse(m=>m.layers.enable(j+2));extras.push(r);v.rogue=r
   }
  }
- paint=roadPaint(scene,level,lanes,stride,iron)
- wake=slipstream(scene,level,lanes)
+ paint=roadPaint(scene,0,lanes,stride,iron)
+ wake=slipstream(scene,climate,lanes)
  roads=lanes
  const spec=walkSpec(level,roads[0].dir)
- const sidewalk=Object.assign(traffic(spec,level),spec,{z:2.5,copies:[]})
+ const sidewalk=Object.assign(traffic(spec,0),spec,{z:2.5,copies:[]})
  scene.add(sidewalk.root)
- wetRoad(sidewalk,spec.color,rain[level],film.signs)
+ wetRoad(sidewalk,spec.color,rain[climate],film.signs)
  sidewalk.root.traverse(m=>m.layers.enable(1))
  lanes=[sidewalk,...roads]
 }
 function reset(){
  if(state!=='dead')loadCity()
- sound.reset(level)
+ sound.reset(climate)
  depth=time=step=progress=0;landedAt=-1;jump=false;state='play'
  hidePanel()
  // A resize or pause can arrive before the next animation frame.
@@ -297,12 +294,23 @@ function hidePanel(){
  $('panel').hidden=true
  $('pause').disabled=false
 }
+for(const [i,r] of routes.entries()){
+ const b=document.createElement('button')
+ b.innerHTML='<span>'+String(i+1).padStart(2,'0')+'　'+r.name+'</span><small>'+r.difficulty+' · '+(r.lanes.length+1)+'跳</small>'
+ b.onclick=()=>{
+  if(graphicsLost||state!=='pause')return
+  sound.unlock(muted);level=i;reset();last=performance.now()
+ }
+ $('chooser').append(b)
+}
 function panel(mode){
  // Pausing stops the frame loop from painting the new starting pose.
  // Context restoration already redraws it once WebGL is available.
  if(mode==='pause'&&resetPending&&!graphicsLost)draw()
  state=mode;let won=step===lanes.length
  $('detail').textContent=names[level]+'　'+(mode==='dead'?'已過 ':'')+step+' / '+lanes.length+' 跳'
+ $('chooser').hidden=mode!=='pause'
+ for(const [i,b] of [...$('chooser').children].entries())b.setAttribute('aria-current',String(i===level))
  $('tip').hidden=mode!=='dead'
  if(mode==='dead'){
   // updateScene has placed the vehicle at first contact. Its centre
@@ -312,8 +320,8 @@ function panel(mode){
   $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.kerb?'逆向機車切出・':'')+side+'側來車'
   $('advice').textContent=cause+'，等警示消失再跳'
  }
- document.querySelector('h2').textContent=mode==='pause'?'暫停':won?(level===3?'全程通關':'安全抵達'):'撞上了！'
- $('action').textContent=mode==='pause'?'繼續':won?(level===3?'回到台北':'前往'+names[level+1]):'再試一次'
+ document.querySelector('h2').textContent=mode==='pause'?'暫停・選關':won?(level===routes.length-1?'全程通關':'安全抵達'):'撞上了！'
+ $('action').textContent=mode==='pause'?'繼續':won?(level===routes.length-1?'回到台北':'前往'+names[level+1]):'再試一次'
  $('panel').hidden=false
  $('pause').disabled=true
  if(keyboardInput)$('action').focus({preventScroll:true})
@@ -324,7 +332,7 @@ function resume(){
  if(graphicsLost)return
  sound.unlock(muted)
  if(state==='pause'){state='play';hidePanel();last=performance.now()}
- else if(state!=='play'){if(step===lanes.length)level=(level+1)%4;reset()}
+ else if(state!=='play'){if(step===lanes.length)level=(level+1)%routes.length;reset()}
 }
 // Release the old renderer before restoration. Otherwise dispose listeners
 // on reused meshes and textures keep the previous WebGL caches alive.
@@ -440,9 +448,9 @@ function weather(){
  c.clearRect(0,0,W,H)
  ripples.clearRect(0,0,W,H)
  const zoom=1+depth*.009
- film.update(level,W,H,zoom,cam,time,reducedMotion.matches)
- streetWeather(ripples,c,level,time,W,H,zoom,cam)
- curbWeather(c,level,time,W,H,cam,iron,roads,reducedMotion.matches)
+ film.update(climate,W,H,zoom,cam,time,reducedMotion.matches)
+ streetWeather(ripples,c,climate,time,W,H,zoom,cam)
+ curbWeather(c,0,time,W,H,cam,iron,roads,reducedMotion.matches)
 }
 function warn(){
  const l=lanes[step],el=$('warning')

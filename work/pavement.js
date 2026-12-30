@@ -54,8 +54,8 @@ export function pavement(scene){
 }
 
 export function walkSpec(level,dir){
- const period=[8.4,9.7,7.6,10.2][level],first=[1.23,2.84,1.64,3.12][level]
- return {sidewalk:true,bike:true,type:'scooter',color:0x0b9793,dir,speed:8.2+level*.6,period,phase:.5-first/period}
+ const period=[9.8,9.2,8.6,8,7.4,6.8,6.2,5.6][level],first=[1.23,2.84,1.64,3.12,.94,1.88,1.22,.75][level]
+ return {sidewalk:true,bike:true,type:'scooter',color:0x0b9793,dir,speed:8.2+level*.54,period,phase:.5-first/period}
 }
 
 // Both wheels are on the pavement by the time the rider reaches the
