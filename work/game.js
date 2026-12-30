@@ -5,7 +5,7 @@ import {wetRoad,reflectLamps} from './wet'
 import {neonFilm} from './neon-film'
 import {frogWater} from './frog-water'
 import {makeFrog} from './frog'
-import {routes,crossing,filterSpec,kerbSpec,cutPath,cutCrossing} from './routes.mjs'
+import {routes,randomRoute,crossing,filterSpec,kerbSpec,cutPath,cutCrossing} from './routes.mjs'
 import {streetWidth,streetWeather,curbWeather,rain} from './street-weather'
 import {roadAudio} from './road-audio'
 import {placeIron,cachedIronMaterials} from './ironwork'
@@ -327,7 +327,7 @@ function loadCity(){
  for(const material of materials)material.dispose()
  lanes=[];extras=[];followers=[]
  let street=$('street');street.className='away '+routes[level].art
- const route=routes[level]
+ const route=randomRoute(level)
  lights.forEach((light,i)=>light.color.set(route.lights[i]))
  for(const [j,spec] of route.lanes.entries()){
   const v=traffic(spec,0)
@@ -373,11 +373,11 @@ function loadCity(){
  scene.add(intruder.root);intruder.root.traverse(m=>m.layers.enable(23));wetRoad(intruder,danger.color,rain[climate],film.signs)
 }
 function reset(){
- if(state!=='dead')loadCity()
+ loadCity()
  talk=null;reply=null;nextLine=.2;shout.hidden=true
  sound.reset(climate)
  depth=time=step=progress=0;landedAt=-1;jump=false;state='play'
- threat=null;waitAgain();flashRush()
+ impact=Infinity;impactVehicle=null;threat=null;waitAgain();flashRush()
  hidePanel()
  // A resize or pause can arrive before the next animation frame.
  updateScene()
@@ -442,6 +442,7 @@ function chatter(){
  shout.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)'
  shout.style.opacity=Math.min(1,(1.06-time+talk.start)*6)
 }
+let impactVehicle,impact=Infinity
 let keyboardInput=false
 reset()
 function hidePanel(){
@@ -555,7 +556,7 @@ function predict(l,at=time){
  if(l.rogue)check(l.rogue,cutCrossing(l.rogue,at,hopSeconds,windup,travel,stride))
  return best
 }
-let impactVehicle,impact=Infinity
+
 function hop(){
  if(state!=='play'||jump)return
  const result=predict(lanes[step]);impact=result.hit;impactVehicle=result.vehicle

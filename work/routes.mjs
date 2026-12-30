@@ -65,15 +65,55 @@ export const routes=stages.map(([name,street,art,weather,lights,line,speed,gap,p
  })
 }))
 
+// A run is sampled once. Shift each stream independently, preserving
+// the length of its opening measured in takeoff seconds, not metres.
+const wrap=x=>x-Math.floor(x)
+const radius=v=>(v.bike?2.33:3.84)/v.speed+.68*.78*(v.bike?.76:1.58)/5
+export function randomRoute(level,rand=Math.random){
+ const original=routes[level]
+ const lanes=original.lanes.map(lead=>{
+  const base=[lead,...lead.followers||[]]
+  const members=base.map(({followers,...v})=>({...v}))
+  const speed=lead.speed*(.97+.06*rand())
+  const phase=rand()
+  const variation=(rand()-.5)*.05
+  let delay=0
+  for(const [n,m] of members.entries()){
+   m.speed=speed
+   m.type=m.bike?(rand()<.45?'courier':'scooter'):(rand()<.35?'taxi':'car')
+   m.color=m.type==='taxi'?0xf7b321:m.type==='courier'?0xe85c25:paint[Math.floor(rand()*paint.length)]
+   if(n){
+    const delta=k=>radius(members[k])-radius(base[k])
+    // Equal and opposite shifts inside a three-vehicle pack.
+    const shift=members.length===3?(n===1?1:-1)*variation:0
+    delay+=base[n].delay-(base[n-1].delay||0)+delta(n-1)+delta(n)+shift
+    m.delay=delay
+   }
+  }
+  const window=lead.period-(base.at(-1).delay||0)-radius(lead)-radius(base.at(-1))
+  const period=delay+radius(members[0])+radius(members.at(-1))+window
+  for(const m of members){
+   m.period=period
+   m.phase=wrap(phase-(m.delay||0)/period)
+  }
+  const v=members[0]
+  if(members.length>1)v.followers=members.slice(1)
+  v.alternate=Math.floor(rand()*2)
+  v.turnOffset=Math.floor(rand()*6)
+  return v
+ })
+ return {...original,lanes}
+}
+
 // Only the two kerb lanes can have a wrong-way rider. Cross in the gap
 // between ordinary vehicles. Hard stages occupy every gap.
 export function kerbSpec(spec,index,count,level){
  if(index!==0 && index!==count-1)return null
  const period=(level>=4?1:2)*spec.period
- const gap=((.5-spec.phase+1)%1+.5)*spec.period
+ const gap=((.5-spec.phase+1)%1+.5+(level<4?spec.alternate||0:0))*spec.period
  const arrival=index===0?gap:gap+Math.round((count*.95-gap)/spec.period)*spec.period
  return {type:'courier',color:0xff6609,bike:true,dir:-spec.dir,speed:12.5+level*.7,
-  period,arrival,jitter:level>=4?.13:level>=2?.08:0,phase:((.5-arrival/period)%1+1)%1,kerb:index===0?1:-1}
+  period,arrival,turnOffset:spec.turnOffset||0,jitter:level>=4?.13:level>=2?.08:0,phase:((.5-arrival/period)%1+1)%1,kerb:index===0?1:-1}
 }
 
 // Along is positive after passing the crossing. The yaw follows the tangent
@@ -88,13 +128,13 @@ export function filterSpec(lanes,i,level){
  const tail=lead.followers?.at(-1)||lead
  const first=((.5-lead.phase+1)%1)*lead.period
  const spacing=(tail.bike?6.3:8.25)/lead.speed
- const arrival=first+(tail.delay||0)+spacing+(level<2?lead.period:0)
+ const arrival=first+(tail.delay||0)+spacing+(lead.alternate??(level<2?1:0))*lead.period
  const period=lead.period*2
  return {split:true,type:'scooter',bike:true,color:0x1674ff,dir:lead.dir,
-  speed:Math.max(lead.speed,next.speed)*1.27,period,arrival,phase:((.5-arrival/period)%1+1)%1}
+  speed:lead.speed*Math.max(1,routes[level].lanes[i+1].speed/routes[level].lanes[i].speed)*1.27,period,arrival,phase:((.5-arrival/period)%1+1)%1}
 }
 export function passTime(r,turn){
- return r.arrival+r.period*turn+(r.jitter||0)*[0,1,-.85,.38,-1,.7][(turn%6+6)%6]
+ return r.arrival+r.period*turn+(r.jitter||0)*[0,1,-.85,.38,-1,.7][(((turn+(r.turnOffset||0))%6)+6)%6]
 }
 export function cutPath(r,t){
  const turn=Math.round((t-r.arrival)/r.period)
@@ -108,7 +148,7 @@ export function cutPath(r,t){
   const bank=.105*Math.sin(2*Math.PI*q)
   return {along,offset,slope,bank,yaw:Math.atan2(-slope,r.dir)}
  }
- const deep=(turn%3+3)%3!==1
+ const deep=(((turn+(r.turnOffset||0))%3)+3)%3!==1
  const start=deep?5.95:5.45,end=deep?.18:.8
  const q=Math.max(0,Math.min(1,(start-Math.abs(along))/(start-end)))
  const delta=deep?2.12:1.24

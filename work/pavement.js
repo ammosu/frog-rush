@@ -54,7 +54,7 @@ export function pavement(scene){
 }
 
 export function walkSpec(level,dir){
- const period=[9.8,9.2,8.6,8,7.4,6.8,6.2,5.6][level],first=[1.23,2.84,1.64,3.12,.94,1.88,1.22,.75][level]
+ const period=[9.8,9.2,8.6,8,7.4,6.8,6.2,5.6][level],first=.94+Math.random()*(2.4-level*.16)
  return {sidewalk:true,bike:true,type:'scooter',color:0x0b9793,dir,speed:8.2+level*.54,period,phase:.5-first/period}
 }
 

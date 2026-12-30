@@ -30,7 +30,8 @@ const assert=require('node:assert/strict')
   }
   const frame=async suffix=>p.screenshot({path:path.join(__dirname,'touch-'+suffix+'.jpg'),scale:'css',quality:92})
   const jumps=()=>p.locator('#meter .on').count()
-  await tick(53);await frame('sidewalk')
+  await p.evaluate(()=>{for(let i=0;i<220;i++){advance(1);if(document.querySelector('#warning.danger:not([hidden])'))return}throw Error('missing sidewalk hazard')})
+  await frame('sidewalk')
   await p.touchscreen.tap(195,500)
   await tick(44)
   assert.equal(await p.locator('h2').innerText(),'撞上了！')
@@ -40,7 +41,7 @@ const assert=require('node:assert/strict')
    for(let lane=0;lane<=routes[level].lanes.length;lane++){
     // Play by screen cues only, even if a city's traffic plan changes.
     for(let wait=0;await p.locator('#warning').isVisible();wait++){
-     assert(wait<36,'Warning stayed on for over 3 seconds')
+     assert(wait<65,'no safe signal')
      await tick(5)
     }
     if(lane===0&&level===routes.length-1)await frame('kh')

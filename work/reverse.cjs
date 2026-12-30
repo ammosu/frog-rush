@@ -8,9 +8,10 @@ await p.addInitScript(()=>{let callbacks=[],t;window.requestAnimationFrame=f=>ca
 await p.goto(pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
 const tick=n=>p.evaluate(n=>tick(n),n),shot=async name=>{await p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:85})}
 
-await tick(1);await p.mouse.click(500,400);await tick(63);await shot("reverse")
+await tick(1);await p.locator('#pause').click();await p.locator('#chooser button').last().click();await tick(1);await p.mouse.click(500,400);await tick(18)
+await p.evaluate(()=>{for(let i=0;i<140;i++){const e=document.querySelector('#warning.danger:not([hidden])');if(e&&e.innerText.includes('切出'))return;tick(1)}throw Error('missing turn')});await shot("reverse")
 console.log(await p.locator('body').innerText())
-await tick(4);await p.mouse.click(500,400);await tick(20)
+await p.mouse.click(500,400);await tick(20)
 console.log(await p.locator('body').innerText())
 if(!(await p.locator('#impactLane').innerText()).includes('逆向'))throw Error('reverse collision missing')
 }finally{await b.close()}
