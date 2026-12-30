@@ -5,8 +5,8 @@ import {wetRoad,reflectLamps} from './wet'
 import {neonFilm} from './neon-film'
 import {frogWater} from './frog-water'
 import {makeFrog} from './frog'
-import {routes,kerbSpec,cutPath,cutCrossing} from './routes.mjs'
-import {streetWeather,curbWeather,rain} from './street-weather'
+import {routes,crossing,kerbSpec,cutPath,cutCrossing} from './routes.mjs'
+import {streetWidth,streetWeather,curbWeather,rain} from './street-weather'
 import {roadAudio} from './road-audio'
 import {placeIron,cachedIronMaterials} from './ironwork'
 import {roadPaint} from './road-paint'
@@ -77,7 +77,7 @@ function frogShadow(contact){
 }
 const footprint=frogShadow(false),contact=frogShadow(true)
 const hopSeconds=.68, windup=.12, travel=.78, stride=5
-let roads=[],extras=[],lanes=[],step=0,time=0,progress=0,jump=false,state='play',level=0,last=performance.now(),W,H,depth=0,muted=false
+let roads=[],extras=[],followers=[],lanes=[],step=0,time=0,progress=0,jump=false,state='play',level=0,last=performance.now(),W,H,depth=0,muted=false
 const sound=roadAudio()
 const names=routes.map(r=>r.name)
 let climate=0
@@ -112,18 +112,32 @@ function roadPulse(){
  return offset
 }
 
+let streetZoom=1
 function alignStreet(){
  const street=$('street')
  // Project the far kerb from a stable resting camera, ignoring head bob.
  const distance=(W<H?8.6:7.4)+stride*roads.length-depth+.28
  const seam=50+50*Math.tan(Math.atan2(W<H?8.6:6.6,distance)+cam.rotation.x)*cam.projectionMatrix.elements[5]
  const style=street.style
- style.transform='scaleX('+(1+Math.max(0,depth)*.012)+')'
  const [top,y,bot,total]=routes[level].panel
- const sky=seam/(y-top),unit=(100-seam)/(bot-y)
- style.setProperty('--road',100-seam+'%')
- style.setProperty('--sky-h',total*sky+'vh');style.setProperty('--sky-y',-top*sky+'vh')
- style.setProperty('--size',total*unit+'vh');style.setProperty('--offset',(seam-y*unit)+'vh')
+ const width=total===941?1672:971
+ const curb=H*seam/100
+ // Translate an undistorted photograph with the projected curb. Allow
+ // modest optical zoom, reserving enough height for the last landing.
+ const approach=Math.min(1,Math.max(0,(depth+stride)/(stride*(roads.length+1))))
+ const scale=Math.max((W+2)/width*1.18,H*.83/(y-top))*(.85+.15*approach)
+ const view=Math.max(scale,(curb+1)/(y-top))
+ const apron=Math.max(view,(H+2-curb)/(bot-y))
+ // Blend to a second, uniformly cropped asphalt view only when the
+ // foreground extends beyond the source panel. No adjacent atlas rows.
+ const stop=Math.min(H+2,curb+(bot-y)*view-2)
+ style.setProperty('--base-width',width*apron+'px')
+ style.setProperty('--base-top',curb-y*apron+'px')
+ style.setProperty('--view-width',width*view+'px')
+ style.setProperty('--view-top',curb-y*view+'px')
+ style.setProperty('--blend',Math.max(curb,stop-H*.12)+'px')
+ style.setProperty('--end',stop+'px')
+ streetZoom=width*view/streetWidth(climate,W,H)
 }
 function cameraPose(){
  const portrait=W<H,height=frog.root.position.y
@@ -184,12 +198,13 @@ function overview(){
  const h=Math.ceil(w*.155),x=Math.floor((W-w)/2),y=narrow?Math.max(106,H*.135):Math.round(H*.028)
  const rogue=l.rogue,alert=rogue&&rogue.along>-17&&rogue.along<3.2
  box.classList.toggle('hazard',!!alert||(l.sidewalk&&Math.abs(l.root.position.x)<12))
- const label=l.sidewalk?('人行道　'+(Math.abs(l.root.position.x)<12?(l.dir>0?'左側機車駛入 →':'← 右側機車駛入'):'留意機車')):'第 '+step+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
+ const incoming=threat&&intruder.root.visible&&!threat.escaped
+ const label=incoming?(threat.dir>0?'左方機車逼近 →':'← 右方機車逼近'):l.sidewalk?('人行道　'+(Math.abs(l.root.position.x)<12?(l.dir>0?'左側機車駛入 →':'← 右側機車駛入'):'留意機車')):'第 '+step+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
  if(box.firstChild.textContent!==label)box.firstChild.textContent=label
  Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
- const extent=l.sidewalk?22:Math.max(l.rogue?18:16,l.speed*1.28)
+ const extent=incoming?Math.max(26,l.speed*1.35):l.sidewalk?22:Math.max(l.rogue?18:16,l.speed*1.28)
  scopeCam.left=-extent;scopeCam.right=extent;scopeCam.top=extent*h/w;scopeCam.bottom=-scopeCam.top
- const middle=l.sidewalk?1.05:l.z;scopeCam.position.set(0,13,middle+13);scopeCam.lookAt(0,1.25,middle);scopeCam.layers.set(step+1);scopeCam.layers.enable(22);miniPaint.visible=true;miniPaint.position.z=l.sidewalk?2.5:l.z;miniPaint.scale.x=l.sidewalk?.52:1;scopeCam.updateProjectionMatrix()
+ const middle=incoming?l.z+1.25:l.sidewalk?1.05:l.z;scopeCam.position.set(0,13,middle+13);scopeCam.lookAt(0,1.25,middle);scopeCam.layers.set(step+1);scopeCam.layers.enable(22);if(incoming)scopeCam.layers.enable(23);miniPaint.visible=true;miniPaint.position.z=l.sidewalk?2.5:l.z;miniPaint.scale.x=l.sidewalk?.52:1;scopeCam.updateProjectionMatrix()
  renderer.setViewport(x,H-y-h,w,h);renderer.setScissor(x,H-y-h,w,h);renderer.setScissorTest(true)
  renderer.setClearColor(0x17252d,1);renderer.render(scene,scopeCam)
  renderer.setClearColor(0,0);renderer.setScissorTest(false);renderer.setViewport(0,0,W,H)
@@ -197,28 +212,38 @@ function overview(){
 function draw(){
  drawMain()
  overview()
+ flashRush()
+ chatter()
 }
 function drawMain(){
  resetPending=false
  const focal=renderer.domElement.height*.5*cam.projectionMatrix.elements[5]
  for(const l of lanes)drawLane(l,focal)
+ for(const l of followers)drawLane(l,focal)
+ if(intruder.root.visible)intruder.updateWet(cam,time,focal)
  for(const l of extras)if(l.root.visible)l.updateWet(cam,time,focal)
  weather();warn()
  const lane=lanes[step]
  // Switch at the lane centre, while both lamp contributions are zero.
  // The next pass can then build up continuously before touchdown.
  const passing=lane?.rogue&&Math.abs(lane.rogue.along)<5?lane.rogue:lane&&-depth<=lane.z?lanes[step+1]:lane
- water(renderer,cam,time-landedAt,splashZ,eye=>skinLight(passing,eye,reducedMotion.matches))
- skinLight(passing,cam,reducedMotion.matches)
- const fade=jump&&lane?T.MathUtils.smoothstep(progress,lane.rogue?.84:lane.bike?.647:.758,.929):0
+ water(renderer,cam,time-landedAt,splashZ,eye=>skinLight(passing?.nearest||passing,eye,reducedMotion.matches))
+ skinLight(passing?.nearest||passing,cam,reducedMotion.matches)
+ const fade=jump&&lane?T.MathUtils.smoothstep(progress,lane.rogue?.84:lane.group?.length>1?.77:lane.bike?.647:.758,.929):0
  paint.update(step-1,fade,reducedMotion.matches)
  wake?.update(time,cam,reducedMotion.matches)
- if(!fade||!lane.root.visible||(Math.abs(lane.root.position.x)>8&&(!lane.rogue||Math.abs(lane.rogue.root.position.x)>8))){
+ if(!fade||!lane.root.visible||(Math.abs((lane.nearest||lane).root.position.x)>8&&(!lane.rogue||Math.abs(lane.rogue.root.position.x)>8))){
   renderer.render(scene,cam);return
  }
  cam.layers.set(step+1);renderer.setRenderTarget(nearTarget);renderer.render(scene,cam)
  renderer.setRenderTarget(null);cam.layers.set(0)
- lane.root.visible=false;if(lane.rogue)lane.rogue.root.visible=false;renderer.render(scene,cam);lane.root.visible=true;if(lane.rogue)lane.rogue.root.visible=true
+ const hidden=[]
+ for(const member of lane.group||[lane]){
+  for(const obj of [member.root,...member.copies])if(obj.visible){hidden.push(obj);obj.visible=false}
+ }
+ if(lane.rogue){hidden.push(lane.rogue.root);lane.rogue.root.visible=false}
+ renderer.render(scene,cam)
+ for(const obj of hidden)obj.visible=true
  sweep.uniforms.amount.value=1-fade
  sweep.uniforms.span.value=lane.dir*fade*lane.speed*.006/cam.aspect
  renderer.autoClear=false;renderer.render(nearScene,screenCamera);renderer.autoClear=true
@@ -231,7 +256,58 @@ function meter(){
  $('place').textContent=(level+1)+'/'+routes.length+' '+names[level]+'・'+routes[level].street+' '+routes[level].difficulty
  $('prompt').hidden=step>0||jump
 }
-let iron,paint,wake
+let iron,paint,wake,intruder,threat=null,due=Infinity
+function waitAgain(){
+ // The player can stop and look, but never camp indefinitely.
+ due=time+(step===0?7:4.9)-level*.32+Math.random()*1.65
+}
+function scheduleRush(){
+ const l=lanes[step]
+ // Find a full, contiguous escape interval in the actual approaching
+ // traffic. Never dispatch on the assumption that a gap will exist.
+ const needed=[.88,.83,.77,.7,.62,.54,.46,.38][level]
+ let start=null
+ for(let n=0;n<320;n++){
+  const at=time+1.05+n*.02
+  if(isFinite(predict(l,at).hit)){start=null;continue}
+  if(start===null)start=at
+  if(at-start<needed+.04)continue
+  const dir=step===1?-l.dir:Math.random()<.5?1:-1
+  threat={step,launch:start-.98,go:start+.02,deadline:at-.02,dir,ring:false,escaped:false}
+  intruder.dir=dir;intruder.z=-depth+(step===1?-.06:.15)
+  intruder.root.rotation.y=dir>0?0:Math.PI
+  due=Infinity;return
+ }
+ due=time+.45
+}
+function flashRush(){
+ const el=$('rush'),r=threat
+ const active=!!(r&&!r.escaped&&time>=r.launch&&state==='play'&&!jump)
+ el.hidden=!active
+ $('scope').classList.toggle('rushing',active)
+ if(!active)return
+ const go=time>=r.go
+ el.classList.toggle('go',go)
+ const msg=go?'現在跳！避開機車':((r.dir>0?'左':'右')+'邊衝過來了！準備跳')
+ if(el.textContent!==msg)el.textContent=msg
+}
+function moveRush(){
+ if(!jump&&!threat&&time>=due&&step<lanes.length)scheduleRush()
+ const r=threat
+ intruder.root.visible=false
+ if(!r)return
+ if(time>=r.launch&&!r.ring){
+  r.ring=true
+  if(!muted&&!r.escaped)sound.cue('horn')
+ }
+ // The front tyre is at the frog when the deadline expires.
+ const brake=r.brakeAt===undefined?0:(r.brakeDuration-r.gap)*Math.min(1,(time-r.brakeAt)/r.brakeDuration)
+ const along=(time-r.deadline-brake)*intruder.speed-2.33
+ if(along>23||step!==r.step){threat=null;return}
+ intruder.root.position.set(along*r.dir,0,intruder.z)
+ intruder.root.visible=time>=r.launch-.38&&(!r.escaped||progress<.88)
+ for(const w of intruder.wheels)w.rotation.z=-intruder.speed*time/intruder.R
+}
 function loadCity(){
  wake?.dispose()
  paint?.dispose()
@@ -241,7 +317,7 @@ function loadCity(){
  // Copies share their root's resources. Sprite geometry and the texture
  // maps are shared across cities, while several wheels use one material.
  const materials=new Set()
- for(const l of [...lanes,...extras]){
+ for(const l of [...lanes,...extras,...followers,...(intruder?[intruder]:[])]){
   scene.remove(l.root,...l.copies)
   l.root.traverse(m=>{
    if(!m.isSprite)m.geometry?.dispose()
@@ -249,7 +325,7 @@ function loadCity(){
   })
  }
  for(const material of materials)material.dispose()
- lanes=[];extras=[]
+ lanes=[];extras=[];followers=[]
  let street=$('street');street.className='away '+routes[level].art
  const route=routes[level]
  lights.forEach((light,i)=>light.color.set(route.lights[i]))
@@ -259,6 +335,14 @@ function loadCity(){
   v.root.rotation.y=v.dir>0?0:Math.PI;scene.add(v.root);lanes.push(v)
   wetRoad(v,spec.color,rain[climate],film.signs)
   v.root.traverse(m=>m.layers.enable(j+2))
+  v.group=[v]
+  for(const f of spec.followers||[]){
+   const tail=Object.assign(traffic(f,0),f,{z:v.z,copies:[],following:true})
+   tail.root.rotation.y=v.root.rotation.y
+   scene.add(tail.root);wetRoad(tail,f.color,rain[climate],film.signs)
+   tail.root.traverse(m=>m.layers.enable(j+2))
+   followers.push(tail);v.group.push(tail)
+  }
   const reverse=kerbSpec(spec,j,route.lanes.length,level)
   if(reverse){
    const r=traffic(reverse,0)
@@ -277,16 +361,77 @@ function loadCity(){
  wetRoad(sidewalk,spec.color,rain[climate],film.signs)
  sidewalk.root.traverse(m=>m.layers.enable(1))
  lanes=[sidewalk,...roads]
+ const danger={type:'scooter',color:0xe31753,bike:true,dir:1,speed:10.5+level*.42,period:12}
+ intruder=Object.assign(traffic(danger,0),danger,{z:0,copies:[]})
+ scene.add(intruder.root);intruder.root.traverse(m=>m.layers.enable(23));wetRoad(intruder,danger.color,rain[climate],film.signs)
 }
 function reset(){
  if(state!=='dead')loadCity()
+ talk=null;reply=null;nextLine=.2;shout.hidden=true
  sound.reset(climate)
  depth=time=step=progress=0;landedAt=-1;jump=false;state='play'
+ threat=null;waitAgain();flashRush()
  hidePanel()
  // A resize or pause can arrive before the next animation frame.
  updateScene()
  resetPending=true
  meter();warn()
+}
+// One speech bubble at a time. Anchor it to a visible driver's head,
+ // never to the warning strip, and use the simulation clock for pauses.
+const shout=$('shout'),speakerPoint=new T.Vector3()
+const lines={
+ walk:['人行道啦！','喂！騎錯邊了吧？','那邊有人耶！'],
+ cut:['欸！看路啦！','逆向還敢切！','你駕照用換的喔？','這樣也要鑽？'],
+ tail:['貼這麼近幹嘛！','是咧叭啥？','趕投胎喔？','到底在急什麼！'],
+ reply:['借過一下啦！','啊你是不會讓喔？','前面也有車啊！','叭什麼叭！']
+}
+let talk=null,nextLine=0,lineId=0,reply=null
+function screenHead(v){
+ if(!v?.root.visible)return false
+ speakerPoint.set(v.root.position.x,v.bike?4.03:2.7,v.z).project(cam)
+ return Math.abs(speakerPoint.x)<.97&&speakerPoint.y<.63&&speakerPoint.y>-.29
+}
+function chatter(){
+ shout.hidden=true
+ if(state!=='play'||!$('rush').hidden)return
+ if(talk&&(time-talk.start>1.06||!talk.v.root.visible||Math.abs(talk.v.root.position.x-talk.origin)>talk.v.speed*1.15))talk=null
+ if(time>=nextLine&&!talk){
+  const say=(v,kind,other)=>{
+   if(!screenHead(v))return false
+   const list=lines[kind]
+   shout.textContent=list[(lineId+level)%list.length];lineId++
+   talk={v,start:time,origin:v.root.position.x}
+   nextLine=time+3.1
+   reply=other?{v:other,at:time+.86}:null
+   if(!muted&&kind!=='reply')sound.cue('horn')
+   return true
+  }
+  if(reply){
+   const second=reply;reply=null
+   if(time-second.at<.36)say(second.v,'reply')
+  }
+  if(!talk&&time>=nextLine){
+   const near=lanes[step]
+   if(!step&&Math.abs(near.root.position.x)<6&&Math.abs(roads[0].root.position.x-near.root.position.x)<5)say(roads[0],'walk')
+   for(const l of lanes.slice(Math.max(1,step),step+4)){
+    if(talk)break
+    const x=l.root.position.x
+    if(l.rogue&&Math.abs(l.rogue.root.position.x-x)<6&&Math.abs(l.rogue.along)<13)say(l,'cut')
+    if(!talk&&l.group.length>1&&x*l.dir<.9&&x*l.dir>-6.5)say(l,'tail',l.group[1])
+   }
+  }
+ }
+ if(reply&&time>=reply.at){talk=null;nextLine=time;return}
+ if(!talk||!screenHead(talk.v))return
+ const u=(speakerPoint.x+1)*W*.5,v=(1-speakerPoint.y)*H*.5
+ shout.hidden=false
+ const w=shout.offsetWidth,h=shout.offsetHeight
+ const x=T.MathUtils.clamp(u-w*.5,15,W-w-10),y=Math.min(v-h-12,H*.59-h)
+ if(y<$('scope').getBoundingClientRect().bottom+28){shout.hidden=true;return}
+ shout.style.setProperty('--tail',T.MathUtils.clamp(u-x-6,10,w-24)+'px')
+ shout.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)'
+ shout.style.opacity=Math.min(1,(1.06-time+talk.start)*6)
 }
 let keyboardInput=false
 reset()
@@ -307,7 +452,8 @@ function panel(mode){
  // Pausing stops the frame loop from painting the new starting pose.
  // Context restoration already redraws it once WebGL is available.
  if(mode==='pause'&&resetPending&&!graphicsLost)draw()
- state=mode;let won=step===lanes.length
+ shout.hidden=true
+ state=mode;flashRush();let won=step===lanes.length
  $('detail').textContent=names[level]+'　'+(mode==='dead'?'已過 ':'')+step+' / '+lanes.length+' 跳'
  $('chooser').hidden=mode!=='pause'
  for(const [i,b] of [...$('chooser').children].entries())b.setAttribute('aria-current',String(i===level))
@@ -316,9 +462,13 @@ function panel(mode){
   // updateScene has placed the vehicle at first contact. Its centre
   // crosses x=0 before the trailing half clears the frog's path.
   const lane=impactVehicle||lanes[step],side=lane.dir>0?'左':'右'
-  const cause=lane.root.position.x*lane.dir>0?'車尾未過':'車頭逼近'
-  $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.kerb?'逆向機車切出・':'')+side+'側來車'
+  const cause=lane.following?'跟車太近':lane.root.position.x*lane.dir>0?'車尾未過':'車頭逼近'
+  $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.kerb?'逆向機車切出・':lane.following?'後車追上・':'')+side+'側來車'
   $('advice').textContent=cause+'，等警示消失再跳'
+  if(lane===intruder){
+   $('impactLane').textContent=(step?'路口':'人行道')+'・'+side+'側機車衝入'
+   $('advice').textContent='停留太久了！看到「現在跳」就要跳開'
+  }
  }
  document.querySelector('h2').textContent=mode==='pause'?'暫停・選關':won?(level===routes.length-1?'全程通關':'安全抵達'):'撞上了！'
  $('action').textContent=mode==='pause'?'繼續':won?(level===routes.length-1?'回到台北':'前往'+names[level+1]):'再試一次'
@@ -331,7 +481,7 @@ function panel(mode){
 function resume(){
  if(graphicsLost)return
  sound.unlock(muted)
- if(state==='pause'){state='play';hidePanel();last=performance.now()}
+ if(state==='pause'){state='play';hidePanel();flashRush();last=performance.now()}
  else if(state!=='play'){if(step===lanes.length)level=(level+1)%routes.length;reset()}
 }
 // Release the old renderer before restoration. Otherwise dispose listeners
@@ -367,31 +517,33 @@ $('world').addEventListener('webglcontextrestored',()=>{
  action.disabled=false
  if(keyboardInput)action.focus({preventScroll:true})
 })
-// Intersect the frog's lane occupancy with the closest vehicle pass.
-// Both intervals are relative to takeoff, including a departing tail.
-function crossing(l){
- const middle=hopSeconds*(windup+travel*.5)
- const reach=hopSeconds*travel*(l.bike?.76:1.58)/stride
- const halfPass=(l.bike?2.33:3.84)/l.speed
- const center=middle+(.5-((time+middle)/l.period+l.phase)%1)*l.period
- const enter=Math.max(middle-reach,center-halfPass)
- const leave=Math.min(middle+reach,center+halfPass)
- return {hit:enter<leave?enter:Infinity,untilRisk:center-halfPass-(middle+reach)}
-}
-function predict(l){
- const a=crossing(l)
- if(l.rogue){
-  const b=cutCrossing(l.rogue,time,hopSeconds,windup,travel,stride)
-  if(b.hit<a.hit||(!isFinite(a.hit)&&b.untilRisk>0&&(a.untilRisk<=0||b.untilRisk<a.untilRisk)))return {...b,vehicle:l.rogue}
+function predict(l,at=time){
+ let best={hit:Infinity,untilRisk:Infinity,vehicle:l}
+ function check(vehicle,result){
+  if(result.hit<best.hit||(!isFinite(best.hit)&&result.untilRisk<best.untilRisk))best={...result,vehicle}
  }
- return {...a,vehicle:l}
+ for(const v of l.group||[l])check(v,crossing(v,at,hopSeconds,windup,travel,stride))
+ if(l.rogue)check(l.rogue,cutCrossing(l.rogue,at,hopSeconds,windup,travel,stride))
+ return best
 }
 let impactVehicle,impact=Infinity
 function hop(){
  if(state!=='play'||jump)return
  const result=predict(lanes[step]);impact=result.hit;impactVehicle=result.vehicle
  if(!muted)sound.unlock()
- jump=true;progress=0;meter();warn()
+ if(threat){
+  if(time<threat.launch-.38)threat=null
+  else{
+   // If the rider is almost touching the frog, braking buys a tapped
+   // jump its short wind-up. A late tap after contact cannot revive it.
+   threat.escaped=true
+   const gap=threat.deadline-time
+   if(gap<.17){
+    threat.brakeAt=time;threat.brakeDuration=.17;threat.gap=gap
+   }
+  }
+ }
+ jump=true;progress=0;meter();warn();flashRush()
 }
 $('action').onclick=resume
 $('pause').onclick=()=>{if(state==='play')panel('pause')}
@@ -447,7 +599,7 @@ document.onvisibilitychange=()=>{
 function weather(){
  c.clearRect(0,0,W,H)
  ripples.clearRect(0,0,W,H)
- const zoom=1+depth*.009
+ const zoom=streetZoom
  film.update(climate,W,H,zoom,cam,time,reducedMotion.matches)
  streetWeather(ripples,c,climate,time,W,H,zoom,cam)
  curbWeather(c,0,time,W,H,cam,iron,roads,reducedMotion.matches)
@@ -457,10 +609,11 @@ function warn(){
  if(!l||jump){el.hidden=true;return}
  const {hit,untilRisk,vehicle}=predict(l)
  const danger=Number.isFinite(hit)
- const hide=!danger&&!(untilRisk>0&&untilRisk<=.4)
+ const margin=l.sidewalk||level<2?.4:level<4?.26:level<6?.19:.12
+ const hide=!danger&&!(untilRisk>0&&untilRisk<=margin)
  if(el.hidden!==hide)el.hidden=hide
  if(el.hidden)return
- const label=vehicle.sidewalk?(danger?'機車！先等等':'機車駛入'):vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
+ const label=vehicle.following?'後方還有車':vehicle.sidewalk?(danger?'機車！先等等':'機車駛入'):vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
  if(el.textContent!==label)el.textContent=label
  el.classList.toggle('right',vehicle.dir<0)
  el.classList.toggle('danger',danger)
@@ -471,6 +624,8 @@ function frame(now){
  let dt=T.MathUtils.clamp((now-last)/1000,0,.045);last=now;if(state!=='play')return
  const previous=progress
  // Freeze the frog and traffic at first contact, even on a long frame.
+ const idleHit=!jump&&threat&&!threat.escaped&&time+dt>=threat.deadline
+ if(idleHit){dt=threat.deadline-time;impactVehicle=intruder}
  const hit=jump&&previous*hopSeconds+dt>=impact
  if(hit)dt=impact-previous*hopSeconds
  time+=dt
@@ -485,7 +640,7 @@ function frame(now){
  if(landing)landedAt=time-(progress-windup-travel)*hopSeconds
  updateScene()
  if(!muted)sound.frame(lanes,step,depth)
- if(hit){
+ if(hit||idleHit){
  if(!muted)sound.cue('dead')
  panel('dead')
  }
@@ -493,7 +648,7 @@ function frame(now){
  splashZ=-depth;if(!muted)sound.cue('land')
  }
  if(progress===1&&state==='play'){
- step++;jump=false;progress=0;meter()
+ step++;jump=false;progress=0;meter();threat=null;intruder.root.visible=false;waitAgain()
  if(step===lanes.length){if(!muted)sound.cue('win');panel('win')}
  }
  draw()
@@ -505,11 +660,15 @@ function updateScene(){
  contact.position.z=-depth;contact.material.opacity=1-T.MathUtils.smoothstep(height,0,.21)
  contact.visible=contact.material.opacity>0
 
- for(const [idx,l] of lanes.entries()){
+ for(const [idx,road] of lanes.entries()){
+  road.nearest=road
+  for(const l of road.group||[road]){
   const cycle=(time/l.period+l.phase)%1,x=(cycle-.5)*l.period*l.speed*l.dir
   if(l.sidewalk)walkPose(l,x)
   l.root.position.set(x,0,l.z);l.root.visible=idx>step||(idx===step&&progress<.929)
   for(const wheel of l.wheels)wheel.rotation.z=-l.speed*time/l.R
+  if(Math.abs(x)<Math.abs(road.nearest.root.position.x))road.nearest=l
+  }
  }
  for(const r of extras){
   const path=cutPath(r,time)
@@ -518,6 +677,7 @@ function updateScene(){
   r.root.position.set(r.dir*path.along,0,r.z);r.root.visible=lanes[r.index].root.visible
   for(const wheel of r.wheels)wheel.rotation.z=-r.speed*time/r.R
  }
+ moveRush()
  cameraPose()
 }
 requestAnimationFrame(frame)

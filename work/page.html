@@ -8,8 +8,8 @@ html{touch-action:none}
 #street.town{background-image:url(data:image/png;base64,TOWN)}
 #street.coast{background-image:url(data:image/png;base64,COAST)}
 #street.market{background-image:url(data:image/png;base64,MARKET)}
-#street.away{base64,CITIES);background-size:max(100vw,170vh) var(--size);background-position:center var(--offset)}
-#street.away::before{content:"";position:absolute;inset:0 0 var(--road) 0;background-image:inherit;background-position:center var(--sky-y);background-size:max(100vw,170vh) var(--sky-h)}
+#street.away{background-repeat:no-repeat;background-size:var(--base-width) auto;background-position:center var(--base-top)}
+#street.away::before{content:"";position:absolute;inset:0;background-image:inherit;background-repeat:no-repeat;background-position:center var(--view-top);background-size:var(--view-width) auto;mask-image:linear-gradient(black var(--blend),transparent var(--end))}
 #shade{background:linear-gradient(#020911c9,transparent 25%,transparent 76%,#02090ede),radial-gradient(ellipse,transparent 50%,#0005)}
 header{display:flex;align-items:flex-start;gap:10px;--edge:clamp(18px,4vmin,50px);padding:max(var(--edge),env(safe-area-inset-top)) max(var(--edge),env(safe-area-inset-right)) 0 max(var(--edge),env(safe-area-inset-left))}
 header>div{min-width:0;margin-right:auto}
@@ -106,6 +106,16 @@ button:focus-visible{outline:3px solid #fffbef;outline-offset:3px;box-shadow:0 0
  #panel:has(#chooser:not([hidden])){gap:5px}
 }
 @media(max-width:724px){#meter{width:145px}}
+
+#shout{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:none;will-change:transform;isolation:isolate;background:#fff5dd;color:#211511;font:900 clamp(15px,2.6vmin,24px)/1.2 "Microsoft JhengHei",sans-serif;border:2px solid #241b16;padding:.33em .64em;border-radius:14px 12px 15px 8px;box-shadow:0 3px 0 #20150eab}
+#shout:after{content:'';position:absolute;bottom:-8px;left:var(--tail);height:11px;width:11px;transform:rotate(45deg);background:#fff5dd;border:solid #241b16;border-width:0 2px 2px 0}
+#shout:before{content:'!';position:absolute;left:-10px;top:-9px;transform:rotate(-16deg);border-radius:50%;font:bold 17px/22px Arial;text-align:center;width:22px;background:#df3913;color:white;border:2px solid #211511}
+
+#rush{position:absolute;left:50%;bottom:max(3%,env(safe-area-inset-bottom));transform:translateX(-50%);background:#9b2c13;color:#fff;border:1px solid #ffc397;box-shadow:0 2px 12px #0009;border-radius:6px;text-align:center;font-size:clamp(15px,2.5vmin,25px);padding:.42em .9em;white-space:nowrap}
+#rush.go{background:#caff76;border-color:#fff;color:#112519}
+#rush:not([hidden])~#prompt{display:none}
+#rush.go:not([hidden])~#warning{display:none}
+#scope.rushing{border:2px solid #ff6844}
 </style><body><div id="street"></div><canvas id="world"></canvas><canvas id="rain"></canvas><div id="shade"></div>
 <main><header><div><h1 aria-label="FROG RUSH"><svg aria-hidden="true" viewBox="0 0 218 30">
 <g transform="translate(7 0) skewX(-13)" fill-rule="evenodd">
@@ -121,7 +131,7 @@ button:focus-visible{outline:3px solid #fffbef;outline-offset:3px;box-shadow:0 0
 </g></svg></h1><div id="place"></div><div id="meter"></div></div>
 <button id="sound" aria-label="靜音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 9H6L12 4V20L6 15H2Z"/><path id="waves" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
 <button id="pause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M5 4H10V20H5ZM14 4H19V20H14Z"/></svg></button></header>
-<div id="scope"><span></span></div><div id="warning" hidden></div>
+<div id="shout" hidden></div><div id="scope"><span></span></div><div id="rush" role="status" hidden></div><div id="warning" hidden></div>
 <div id="prompt">
  <span>
   <span class="go"><span class="full">留意機車，點一下<br>跳到路緣</span><span class="short">看準空檔<br>點擊跳躍</span></span>

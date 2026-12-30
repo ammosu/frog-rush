@@ -146,7 +146,7 @@ function makeMix(ctx){
   // Recycle by lane index so the next lane keeps its voice during a hop.
   for(let i=step;i<step+4;i++){
    const extra=i===step+3
-   const v=voices[extra?3:i%3],l=extra?lanes[step]?.rogue:lanes[i]
+   const v=voices[extra?3:i%3],l=extra?lanes[step]?.rogue:(lanes[i]?.nearest||lanes[i])
    if(!l?.root.visible){quiet(v);continue}
    const x=l.root.position.x,along=x*l.dir,z=Math.abs(l.z+depth)
    const range=Math.min(1,(l.period*l.speed*.5-Math.abs(x))/4)
@@ -197,7 +197,14 @@ function makeMix(ctx){
   burst(s,delay,duration,volume)
  }
  function cue(name){
-  if(name==='jump'){
+  if(name==='horn'){
+   for(const hz of [390,492]){
+    const osc=ctx.createOscillator()
+    osc.type='triangle';osc.frequency.value=hz
+    burst(osc,0,.22,.085)
+    thump(hz*.99,hz,.19,.047,.15)
+   }
+  }else if(name==='jump'){
    thump(106,275,.17,.09)
    splash(0,1.38,.14,.14)
   }else if(name==='land'){

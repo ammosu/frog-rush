@@ -32,27 +32,59 @@ export const routes=stages.map(([name,street,art,weather,lights,line,speed,gap,p
   const color=code==='T'?0xf7b321:code==='D'?0xe85c25:paint[(index*3+j*2)%paint.length]
   const velocity=speed+({S:1,D:1.8,T:-.6,C:0}[code])+.13*(j%3)
   const period=gap+[.06,-.1,.13,-.05,.09,-.12,.02,.11][j]
-  return lane(type,color,j<Math.floor(line.length/2)?velocity:-velocity,period,phases[j])
+  const signed=j<Math.floor(line.length/2)?velocity:-velocity
+  const edge=j===0||j===line.length-1
+  const first=index>=4&&j===0?(1.13-period*.5+period)%period:phases[j]
+  const lead=lane(type,color,signed,period,first)
+  if(edge||index<2||(index===2&&j!==1))return lead
+  // Block the short spaces inside each group. Reserve one genuine opening
+  // per group, measured in seconds of safe takeoff time.
+  const count=index>=6||(index>=4&&j%2===0)?3:2
+  const members=[lead]
+  for(let n=1;n<count;n++){
+   const prev=members[n-1]
+   const next=prev.bike?'car':((j+n)%2?'courier':'scooter')
+   const tint=next==='courier'?0xe85c25:paint[(index+j+n+2)%paint.length]
+   members.push(lane(next,tint,signed,period,0))
+  }
+  const radius=m=>(m.bike?2.33:3.84)/velocity+.68*.78*(m.bike?.76:1.58)/5
+  let delay=0
+  for(let n=1;n<count;n++){
+   const a=members[n-1],b=members[n]
+   delay+=radius(a)+radius(b)-(.09+.025*((index+j+n)%3))
+   b.delay=delay
+  }
+  const window=[0,0,1.12,.94,.79,.68,.55,.44][index]+.035*(j%3)
+  const cycle=delay+radius(lead)+radius(members[count-1])+window
+  for(const m of members){
+   m.period=cycle
+   m.phase=((.5-(first+(m.delay||0))/cycle)%1+1)%1
+  }
+  lead.followers=members.slice(1)
+  return lead
  })
 }))
 
 // Only the two kerb lanes can have a wrong-way rider. Cross in the gap
-// between ordinary vehicles, doubling the headway to leave quiet passes.
+// between ordinary vehicles. Hard stages occupy every gap.
 export function kerbSpec(spec,index,count,level){
  if(index!==0 && index!==count-1)return null
- const period=2*spec.period
+ const period=(level>=4?1:2)*spec.period
  const gap=((.5-spec.phase+1)%1+.5)*spec.period
  const arrival=index===0?gap:gap+Math.round((count*.95-gap)/spec.period)*spec.period
  return {type:'courier',color:0xff6609,bike:true,dir:-spec.dir,speed:12.5+level*.7,
-  period,arrival,phase:((.5-arrival/period)%1+1)%1,kerb:index===0?1:-1}
+  period,arrival,jitter:level>=4?.13:level>=2?.08:0,phase:((.5-arrival/period)%1+1)%1,kerb:index===0?1:-1}
 }
 
 // Along is positive after passing the crossing. The yaw follows the tangent
 // of the exact centre path, including the turn back to the kerb.
+export function passTime(r,turn){
+ return r.arrival+r.period*turn+(r.jitter||0)*[0,1,-.85,.38,-1,.7][(turn%6+6)%6]
+}
 export function cutPath(r,t){
  const turn=Math.round((t-r.arrival)/r.period)
- const along=(t-r.arrival-turn*r.period)*r.speed
- const deep=turn%3!==1
+ const along=(t-passTime(r,turn))*r.speed
+ const deep=(turn%3+3)%3!==1
  const start=deep?5.95:5.45,end=deep?.18:.8
  const q=Math.max(0,Math.min(1,(start-Math.abs(along))/(start-end)))
  const delta=deep?2.12:1.24
@@ -61,10 +93,21 @@ export function cutPath(r,t){
  return {along,offset,slope,yaw:Math.atan2(-slope,r.dir)}
 }
 
+// Next overlap of this vehicle with the frog's path, including its rear.
+export function crossing(l,time,hopSeconds=.68,windup=.12,travel=.78,stride=5){
+ const middle=hopSeconds*(windup+travel*.5)
+ const reach=hopSeconds*travel*(l.bike?.76:1.58)/stride
+ const halfPass=(l.bike?2.33:3.84)/l.speed
+ const center=middle+(.5-((time+middle)/l.period+l.phase)%1)*l.period
+ const enter=Math.max(middle-reach,center-halfPass)
+ const leave=Math.min(middle+reach,center+halfPass)
+ const untilRisk=center-halfPass-(middle+reach)
+ return {hit:enter<leave?enter:Infinity,untilRisk:untilRisk<=0?untilRisk+l.period:untilRisk}
+}
 // Test the actual oriented scooter against the jumping frog. Sample in
 // simulation time, then refine first contact regardless of display FPS.
 export function cutCrossing(r,t,hop,windup,travel,stride){
- const centre=r.arrival+Math.round((t+hop*.5-r.arrival)/r.period)*r.period-t
+ const centre=passTime(r,Math.round((t+hop*.5-r.arrival)/r.period))-t
  const bound=2.46/r.speed
  const start=Math.max(0,centre-bound),end=Math.min(hop,centre+bound)
  function contact(dt){
