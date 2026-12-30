@@ -6,7 +6,7 @@
 
 ![台北關卡的逆向機車](outputs/FrogRush-preview.jpg)
 
-上方視窗的黃色箭頭標出過街位置。看準車流空檔，點擊畫面或按空白鍵跳過一條車道。小心逆向機車！按 Esc 暫停或繼續。
+上方視窗的黃色箭頭標出過街位置。看準車流空檔，點擊畫面或按空白鍵跳過一條車道。台北和紐約靠右行駛，東京和曼谷靠左行駛。第一道和最後一道要留意沿路緣逆向騎來的橘色機車，騎士會突然斜切進斑馬線。按 Esc 暫停或繼續。
 
 ## 本機開發
 
@@ -15,6 +15,7 @@
 ```sh
 npm ci --prefix work
 node work/build.cjs
+node work/directions.mjs
 node work/check.cjs
 node work/road-touch.cjs
 node work/reverse.cjs

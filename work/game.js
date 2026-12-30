@@ -4,7 +4,7 @@ import {wetRoad,reflectLamps} from './wet'
 import {neonFilm} from './neon-film'
 import {frogWater} from './frog-water'
 import {makeFrog} from './frog'
-import {routes} from './routes.mjs'
+import {routes,kerbSpec,cutPath,cutCrossing} from './routes.mjs'
 import {streetWeather,curbWeather,rain} from './street-weather'
 import {roadAudio} from './road-audio'
 import {placeIron,cachedIronMaterials} from './ironwork'
@@ -183,9 +183,9 @@ function overview(){
  const narrow=W<725&&H>480
  const w=Math.floor(Math.min(narrow?W*.93:W*.49,H*1.14,870))
  const h=Math.ceil(w*.155),x=Math.floor((W-w)/2),y=narrow?Math.max(106,H*.135):Math.round(H*.028)
- const rogue=l.rogue,alert=rogue&&Math.abs(rogue.root.position.x)<17
+ const rogue=l.rogue,alert=rogue&&rogue.along>-17&&rogue.along<3.2
  box.classList.toggle('hazard',!!alert)
- const label='第 '+(step+1)+' 車道　'+(alert?(rogue.dir>0?'注意左方逆向機車 →':'← 注意右方逆向機車'):(l.dir>0?'左側來車 →':'← 右側來車'))
+ const label='第 '+(step+1)+' 車道　'+(alert?(rogue.dir>0?'左方逆向機車切出 →':'← 右方逆向機車切出'):(l.dir>0?'左側來車 →':'← 右側來車'))
  if(box.firstChild.textContent!==label)box.firstChild.textContent=label
  Object.assign(box.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
  const extent=Math.max(l.rogue?18:16,l.speed*1.28)
@@ -208,10 +208,10 @@ function drawMain(){
  const lane=lanes[step]
  // Switch at the lane centre, while both lamp contributions are zero.
  // The next pass can then build up continuously before touchdown.
- const passing=lane&&-depth<=lane.z?lanes[step+1]:lane
+ const passing=lane?.rogue&&Math.abs(lane.rogue.along)<5?lane.rogue:lane&&-depth<=lane.z?lanes[step+1]:lane
  water(renderer,cam,time-landedAt,splashZ,eye=>skinLight(passing,eye,reducedMotion.matches))
  skinLight(passing,cam,reducedMotion.matches)
- const fade=jump&&lane?T.MathUtils.smoothstep(progress,lane.bike?.647:.758,.929):0
+ const fade=jump&&lane?T.MathUtils.smoothstep(progress,lane.rogue?.84:lane.bike?.647:.758,.929):0
  paint.update(step,fade,reducedMotion.matches)
  wake?.update(time,cam,reducedMotion.matches)
  if(!fade||!lane.root.visible||(Math.abs(lane.root.position.x)>8&&(!lane.rogue||Math.abs(lane.rogue.root.position.x)>8))){
@@ -259,11 +259,10 @@ function loadCity(){
   v.root.rotation.y=v.dir>0?0:Math.PI;scene.add(v.root);lanes.push(v)
   wetRoad(v,spec.color,rain[level],film.signs)
   v.root.traverse(m=>m.layers.enable(j+1))
-  if(spec.bike){
-   const period=spec.period*2,arrival=((.5-spec.phase+1)%1+.5)*spec.period
-   const reverse={type:'courier',color:0xff6609,bike:true,dir:-spec.dir,speed:12.5+level*.75,period,phase:(1.5-arrival/period)%1}
+  const reverse=kerbSpec(spec,j,route.lanes.length,level)
+  if(reverse){
    const r=traffic(reverse,level)
-   Object.assign(r,reverse,{z:v.z+1.39,offset:1.39,index:j,copies:[]})
+   Object.assign(r,reverse,{z:v.z,baseZ:v.z,index:j,copies:[]})
    r.root.rotation.y=r.dir>0?0:Math.PI
    scene.add(r.root);wetRoad(r,r.color,rain[level],film.signs)
    r.root.traverse(m=>m.layers.enable(j+1));extras.push(r);v.rogue=r
@@ -300,7 +299,7 @@ function panel(mode){
   // crosses x=0 before the trailing half clears the frog's path.
   const lane=impactVehicle||lanes[step],side=lane.dir>0?'左':'右'
   const cause=lane.root.position.x*lane.dir>0?'車尾未過':'車頭逼近'
-  $('impactLane').textContent='第 '+(step+1)+' 車道・'+(lane.offset?'逆向機車・':'')+side+'側來車'
+  $('impactLane').textContent='第 '+(step+1)+' 車道・'+(lane.kerb?'逆向機車切出・':'')+side+'側來車'
   $('advice').textContent=cause+'，等警示消失再跳'
  }
  document.querySelector('h2').textContent=mode==='pause'?'暫停':won?(level===3?'全程通關':'安全抵達'):'撞上了！'
@@ -353,7 +352,7 @@ $('world').addEventListener('webglcontextrestored',()=>{
 // Intersect the frog's lane occupancy with the closest vehicle pass.
 // Both intervals are relative to takeoff, including a departing tail.
 function crossing(l){
- const middle=hopSeconds*(windup+travel*(.5-(l.offset||0)/stride))
+ const middle=hopSeconds*(windup+travel*.5)
  const reach=hopSeconds*travel*(l.bike?.76:1.58)/stride
  const halfPass=(l.bike?2.33:3.84)/l.speed
  const center=middle+(.5-((time+middle)/l.period+l.phase)%1)*l.period
@@ -364,7 +363,7 @@ function crossing(l){
 function predict(l){
  const a=crossing(l)
  if(l.rogue){
-  const b=crossing(l.rogue)
+  const b=cutCrossing(l.rogue,time,hopSeconds,windup,travel,stride)
   if(b.hit<a.hit||(!isFinite(a.hit)&&b.untilRisk>0&&(a.untilRisk<=0||b.untilRisk<a.untilRisk)))return {...b,vehicle:l.rogue}
  }
  return {...a,vehicle:l}
@@ -443,7 +442,7 @@ function warn(){
  const hide=!danger&&!(untilRisk>0&&untilRisk<=.4)
  if(el.hidden!==hide)el.hidden=hide
  if(el.hidden)return
- const label=vehicle.offset?(danger?'逆向！先等等':'逆向機車'):danger?'先等等':'有來車'
+ const label=vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
  if(el.textContent!==label)el.textContent=label
  el.classList.toggle('right',vehicle.dir<0)
  el.classList.toggle('danger',danger)
@@ -494,8 +493,10 @@ function updateScene(){
   for(const wheel of l.wheels)wheel.rotation.z=-l.speed*time/l.R
  }
  for(const r of extras){
-  const x=(((time/r.period+r.phase)%1)-.5)*r.speed*r.period*r.dir
-  r.root.position.set(x,0,r.z);r.root.visible=lanes[r.index].root.visible
+  const path=cutPath(r,time)
+  r.along=path.along;r.z=r.baseZ+path.offset
+  r.root.rotation.y=path.yaw
+  r.root.position.set(r.dir*path.along,0,r.z);r.root.visible=lanes[r.index].root.visible
   for(const wheel of r.wheels)wheel.rotation.z=-r.speed*time/r.R
  }
  cameraPose()

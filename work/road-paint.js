@@ -40,7 +40,7 @@ export function roadPaint(scene,city,lanes,stride,iron){
    if(edge){
     stripe(-32,32,.41,.235,0xff3823)
     studs(2.91,1.455,.09)
-   }else if(j===2){
+   }else if(opposing){
     for(const side of [-1,1])stripe(-32,32,side*.17,.148,yellow)
     studs(3.68,1.84,0)
    }else dashes(5.6,3.5,.17,chalk,0,j===1?2.8:0)
@@ -52,8 +52,9 @@ export function roadPaint(scene,city,lanes,stride,iron){
    }else dashes(5.1,2.75,.196,chalk,0,j*.78)
   }else if(city===2){
    if(edge)stripe(-32,32,.24,.205,chalk)
+   else if(opposing)for(const side of [-1,1])stripe(-32,32,side*.17,.148,yellow)
    else{
-    dashes(3.45,1.86,.187,yellow,0,j*.88)
+    dashes(3.45,1.86,.187,chalk,0,j*.88)
     studs(3.45,j*.88+1.725,0)
    }
   }else{

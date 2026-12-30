@@ -125,7 +125,7 @@ function makeMix(ctx){
   const seam=a[a.length-1]-a[0]
   for(let i=0;i<96;i++)a[i]+=seam*(1-i/96)
  })
- const voices=[0,1,2].map(i=>{
+ const voices=[0,1,2,3].map(i=>{
   const pan=ctx.createStereoPanner?.()
   if(pan)pan.connect(master)
   return {pan:pan?.pan,engine:loop(motor,pan||master,i*.27),spray:loop(water,pan||master,i*.46),active:false}
@@ -144,8 +144,9 @@ function makeMix(ctx){
  function frame(lanes,step,depth){
   // Follow the rendered coordinates, including low-FPS frames and retries.
   // Recycle by lane index so the next lane keeps its voice during a hop.
-  for(let i=step;i<step+voices.length;i++){
-   const v=voices[i%voices.length],l=lanes[i]
+  for(let i=step;i<step+4;i++){
+   const extra=i===step+3
+   const v=voices[extra?3:i%3],l=extra?lanes[step]?.rogue:lanes[i]
    if(!l?.root.visible){quiet(v);continue}
    const x=l.root.position.x,along=x*l.dir,z=Math.abs(l.z+depth)
    const range=Math.min(1,(l.period*l.speed*.5-Math.abs(x))/4)
