@@ -321,7 +321,7 @@ function moveRush(){
  if(!r)return
  if(time>=r.launch&&!r.ring){
   r.ring=true
-  if(!muted&&!r.escaped)sound.cue('horn')
+  if(!muted&&!r.escaped)sound.cue('horn',-.78*r.dir)
  }
  // The front tyre is at the frog when the deadline expires.
  const brake=r.brakeAt===undefined?0:(r.brakeDuration-r.gap)*Math.min(1,(time-r.brakeAt)/r.brakeDuration)
@@ -414,11 +414,11 @@ function reset(){
 const shout=$('shout'),speakerPoint=new T.Vector3()
 const lines={
  uturn:['這邊也能迴轉喔？','喂！斑馬線上不要停啦！','轉之前看一下啦！'],
- filter:['欸！這也能鑽？','後照鏡要被你削掉啦！','留點距離啦！'],
+ filter:['你當這裡一線天喔？','欸！這也能鑽？','後照鏡要被你削掉啦！','留點距離啦！'],
  walk:['人行道啦！','喂！騎錯邊了吧？','那邊有人耶！'],
  cut:['欸！看路啦！','逆向還敢切！','你駕照用換的喔？','這樣也要鑽？'],
- tail:['貼這麼近幹嘛！','是咧叭啥？','趕投胎喔？','到底在急什麼！'],
- reply:['借過一下啦！','啊你是不會讓喔？','前面也有車啊！','叭什麼叭！']
+ tail:['要不要乾脆坐我車？','貼這麼近幹嘛！','是咧叭啥？','趕投胎喔？','到底在急什麼！'],
+ reply:['叭啥？你便當要冷喔？','借過一下啦！','啊你是不會讓喔？','前面也有車啊！','叭什麼叭！']
 }
 let talk=null,nextLine=0,lineId=0,reply=null
 function screenHead(v){
@@ -438,7 +438,7 @@ function chatter(){
    talk={v,start:time,origin:v.root.position.x}
    nextLine=time+3.1
    reply=other?{v:other,at:time+.86}:null
-   if(!muted&&kind!=='reply')sound.cue('horn')
+   if(!muted&&kind!=='reply')sound.cue(v.bike?'horn':'honk',(v.root.position.x-playerX)/9,'traffic')
    return true
   }
   if(reply){
@@ -486,15 +486,15 @@ for(const [i,r] of routes.entries()){
  $('chooser').append(b)
 }
 const excuses={
- uturn:['導航叫我在這邊迴轉啊！','我只是在等對面車過去啦！','我都已經轉一半了耶！','前面不能轉，我才從這裡轉啊！'],
- fast:['我哪有超速？我只是加速超車！','我以為你會等我過啊！','剛剛那台擋住，我沒看到你啦！','趕打卡啦，差一分鐘耶！'],
- split:['我看那個縫明明就過得去啊！','我後照鏡都收了，怎麼還會碰到？','我只是要鑽到前面等紅燈啦！','前面兩台車剛剛明明有讓我啊！','我跟著前面那台鑽的，他就過了啊！'],
- walk:['我家就在前面，借過一下而已啦！','我只是要停車，沒在騎啦！','我牽車用油門輔助一下而已。','我想說這邊沒人在走啊！','我就騎這一小段而已耶！'],
- wrong:['我逆向一下就到了，繞一圈很遠耶！','我有看對面，誰知道你會從這邊來！','大家都這樣騎啊！','我剛剛才發現走錯邊啦！','我就差這幾公尺，幹嘛再繞一圈？'],
- rush:['我有按喇叭，你怎麼還不閃？','我以為你早就跳走了啊！','我趕著打卡，真的沒看到啦！','我以為你會讓我先過耶！'],
- tail:['前面那台過了，我當然跟著過啊！','是前面那台突然煞車啦！','我哪有跟很近？還有半個車身耶！','前面那台擋住了，我哪看得到你！'],
- bike:['我有打方向燈啊！','你那麼小隻，我怎麼看得到啦！','我才剛催一下油門而已耶！','我有煞車啊，是地板太滑！'],
- car:['我有看啊，剛好被 A 柱擋住！','你怎麼突然跳出來啦？','我開這麼慢，怎麼可能撞到？','我以為你要等下一台啊！','雨刷才剛刷過去，你就跳出來了！']
+ uturn:['導航叫我迴轉，又沒說在哪裡！','我看對面有車位，先卡一下啦！','導航叫我在這邊迴轉啊！','我只是在等對面車過去啦！','我都已經轉一半了耶！','前面不能轉，我才從這裡轉啊！'],
+ fast:['再不快一點，鹽酥雞就不酥了啦！','我後面那杯珍奶都沒灑，哪有快？','我哪有超速？我只是加速超車！','我以為你會等我過啊！','剛剛那台擋住，我沒看到你啦！','趕打卡啦，差一分鐘耶！'],
+ split:['那個縫比我家巷子還寬耶！','我看那個縫明明就過得去啊！','我後照鏡都收了，怎麼還會碰到？','我只是要鑽到前面等紅燈啦！','前面兩台車剛剛明明有讓我啊！','我跟著前面那台鑽的，他就過了啊！'],
+ walk:['我去超商領個包裹，車又沒熄火！','我有收腳啊，這樣不算牽車喔？','我家就在前面，借過一下而已啦！','我只是要停車，沒在騎啦！','我牽車用油門輔助一下而已。','我想說這邊沒人在走啊！','我就騎這一小段而已耶！'],
+ wrong:['早餐店就在對面，蛋餅會冷掉啦！','我逆向一下就到了，繞一圈很遠耶！','我有看對面，誰知道你會從這邊來！','大家都這樣騎啊！','我剛剛才發現走錯邊啦！','我就差這幾公尺，幹嘛再繞一圈？'],
+ rush:['垃圾車都轉彎了，我還沒倒啦！','我有按喇叭，你怎麼還不閃？','我以為你早就跳走了啊！','我趕著打卡，真的沒看到啦！','我以為你會讓我先過耶！'],
+ tail:['我跟他一起的，不能一起過喔？','前面那台過了，我當然跟著過啊！','是前面那台突然煞車啦！','我哪有跟很近？還有半個車身耶！','前面那台擋住了，我哪看得到你！'],
+ bike:['雨衣蓋住方向燈，怪我喔？','我有打方向燈啊！','你那麼小隻，我怎麼看得到啦！','我才剛催一下油門而已耶！','我有煞車啊，是地板太滑！'],
+ car:['我雙黃燈都開了，你沒看到喔？','我在看哪家牛肉麵不用排隊啦！','我有看啊，剛好被 A 柱擋住！','你怎麼突然跳出來啦？','我開這麼慢，怎麼可能撞到？','我以為你要等下一台啊！','雨刷才剛刷過去，你就跳出來了！']
 }
 const lastLine={}
 function showExcuse(v){
@@ -639,6 +639,7 @@ onpointerdown=e=>{
  if(e.isPrimary&&!e.target.closest('button')&&e.button===0){
   if(state==='play'&&!muted&&(e.pointerType==='touch'||e.pointerType==='pen'))audioPointer=e.pointerId
   if(state==='play'&&!jump){
+   if(!muted)sound.unlock()
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY}
    e.target.setPointerCapture?.(e.pointerId)
   }
@@ -733,17 +734,17 @@ function frame(now){
   // Finish on that frame so the next tap isn't lost to rounding.
   if(progress>=1-1e-9)progress=1
  }
- if(jump&&previous<windup&&progress>=windup&&!muted)sound.cue('jump')
+ if(jump&&previous<windup&&progress>=windup&&!muted)sound.cue('jump',playerX*.22)
  const landing=jump&&previous<windup+travel&&progress>=windup+travel
  if(landing)landedAt=time-(progress-windup-travel)*hopSeconds
  updateScene()
- if(!muted)sound.frame(lanes,step,depth,frog.root.position.x)
+ if(!muted)sound.frame(lanes,step,depth,frog.root.position.x,intruder)
  if(hit||idleHit){
- if(!muted)sound.cue('dead')
+ if(!muted)sound.cue('dead',-impactVehicle.dir*.26)
  panel('dead')
  }
  if(landing&&state==='play'){
- splashX=frog.root.position.x;splashZ=-depth;if(!muted)sound.cue('land')
+ splashX=frog.root.position.x;splashZ=-depth;if(!muted)sound.cue('land',splashX*.22)
  }
  if(progress===1&&state==='play'){
  step+=dz;playerX+=dx
@@ -753,7 +754,7 @@ function frame(now){
   threat.anchor=playerX
  }
  jump=false;progress=0;meter()
- if(step===lanes.length){if(!muted)sound.cue('win');panel('win')}
+ if(step===lanes.length){if(!muted)sound.cue('win',0,[0,1,4,6].includes(level)?'shop':'street');panel('win')}
  }
  draw()
 }
@@ -783,6 +784,9 @@ function updateScene(){
  }
  for(const r of extras){
   const path=cutPath(r,time)
+  if(path.uturn&&path.velocity===0&&r.velocity>0&&r.index===step&&!muted&&state==='play'){
+   sound.cue('brake',-r.dir*.28)
+  }
   r.absent=!!path.absent;r.turning=!!path.uturn;r.velocity=path.velocity??r.speed
   r.along=path.along;r.z=r.baseZ+path.offset
   r.root.rotation.y=path.yaw

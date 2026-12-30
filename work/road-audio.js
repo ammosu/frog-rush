@@ -1,4 +1,35 @@
-// All sounds are generated locally. Keep audio optional on restricted devices.
+import rain from './sfx/rain.wav'
+import car from './sfx/car.wav'
+import bike from './sfx/bike.wav'
+import spray from './sfx/spray.wav'
+import horn from './sfx/horn.wav'
+import honk from './sfx/honk.wav'
+import jump from './sfx/jump.wav'
+import jump2 from './sfx/jump2.wav'
+import land from './sfx/land.wav'
+import land2 from './sfx/land2.wav'
+import impact from './sfx/impact.wav'
+import bell from './sfx/bell.wav'
+import brake from './sfx/brake.wav'
+import croak from './sfx/croak.wav'
+import retort from './sfx/retort.wav'
+
+// The bundled clips are canonical 24 kHz PCM16 WAVs with a 44-byte header.
+// A synchronous unpack on the first gesture keeps the first hop audible.
+function samples(ctx){
+ const clips={rain,car,bike,spray,horn,honk,jump,jump2,land,land2,impact,bell,brake,croak,retort}
+ for(const [id,data] of Object.entries(clips)){
+  const wav=new DataView(data.buffer,data.byteOffset,data.length)
+  const channels=wav.getUint16(22,true)
+  const b=ctx.createBuffer(channels,(data.length-44)/(channels*2),wav.getUint32(24,true))
+  for(let c=0;c<channels;c++){
+   const dst=b.getChannelData(c)
+   for(let j=0;j<b.length;j++)dst[j]=wav.getInt16(44+(j*channels+c)*2,true)/32768
+  }
+  clips[id]=b
+ }
+ return clips
+}
 export function roadAudio(){
  let context,mix,failed=false,paused=false,muted=false,city=0
  function resumeDevice(){
@@ -53,24 +84,21 @@ export function roadAudio(){
    mix?.clearCues()
    mix?.weather(city)
   },
-  frame(lanes,step,depth,playerX){
-   if(context?.state==='running')mix?.frame(lanes,step,depth,playerX)
+  frame(lanes,step,depth,playerX,intruder){
+   if(context?.state==='running')mix?.frame(lanes,step,depth,playerX,intruder)
   },
-  cue(name){if(context?.state==='running')mix?.cue(name)},
+  cue(name,pan,variant){if(context?.state==='running')mix?.cue(name,pan,variant)},
   stop(){mix?.stop()}
  }
 }
 
 function makeMix(ctx){
  const master=ctx.createGain()
- master.connect(ctx.destination)
- const rate=ctx.sampleRate
- const noise=()=>Math.random()*2-1
- function buffer(seconds,channels,fill){
-  const b=ctx.createBuffer(channels,Math.round(seconds*rate),rate)
-  for(let i=0;i<channels;i++)fill(b.getChannelData(i))
-  return b
- }
+ const limiter=ctx.createDynamicsCompressor()
+ limiter.threshold.value=-9;limiter.knee.value=6;limiter.ratio.value=10
+ limiter.attack.value=.002;limiter.release.value=.105
+ master.connect(limiter);limiter.connect(ctx.destination)
+ const bank=samples(ctx)
  function source(b){
   const s=ctx.createBufferSource()
   s.buffer=b
@@ -87,80 +115,43 @@ function makeMix(ctx){
   param.setTargetAtTime(value,ctx.currentTime,seconds)
  }
 
- // Two independent rain fields with short resonant drops on top of
- // diffuse, low-passed street noise. Wrap each tail across the loop.
- const rain=loop(buffer(7,2,a=>{
-  let low=0,hiss=0
-  for(let i=0;i<a.length;i++){
-   const n=noise()
-   low+=.065*(n-low);hiss+=.43*(n-hiss)
-   a[i]=low*.077+hiss*.018
-  }
-  for(let k=0;k<430;k++){
-   const start=Math.floor(Math.random()*a.length)
-   const freq=850+Math.random()*3900,amp=.016+.057*Math.random()**3
-   for(let j=0;j<rate*.032;j++){
-    const t=j/rate
-    a[(start+j)%a.length]+=amp*Math.exp(-t*175)*(.52*noise()+Math.sin(6.283*freq*t*(1+5*t)))
-   }
-  }
- }),master)
- const water=buffer(2,1,a=>{
-  let body=0,high=0
-  for(let i=0;i<a.length;i++){
-   const n=noise()
-   body+=.09*(n-body);high+=.55*(n-high)
-   a[i]=.95*body+.41*(high-body)
-  }
- })
- // A repeating exhaust pulse with harmonics and small RPM variations.
- const motor=buffer(1,1,a=>{
-  let rumble=0
-  for(let i=0;i<a.length;i++){
-   const t=i/rate*2*Math.PI,p=80*t+.45*Math.sin(5*t)+.21*Math.sin(13*t)
-   rumble+=.038*(noise()-rumble)
-   a[i]=.42*Math.sin(p)+.27*Math.sin(2*p+.4)+.13*Math.sin(3*p)+
-    .082*Math.sin(5*p)+.041*Math.sin(8*p)+.48*rumble
-  }
-  const seam=a[a.length-1]-a[0]
-  for(let i=0;i<96;i++)a[i]+=seam*(1-i/96)
- })
- const voices=[0,1,2,3].map(i=>{
+ const rain=loop(bank.rain,master)
+ const voices=Array.from({length:5},(_,i)=>{
   const pan=ctx.createStereoPanner?.()
   if(pan)pan.connect(master)
-  return {pan:pan?.pan,engine:loop(motor,pan||master,i*.27),spray:loop(water,pan||master,i*.46),active:false}
+  const play=clip=>loop(clip,pan||master,i*.31)
+  return {pan:pan?.pan,car:play(bank.car),bike:play(bank.bike),spray:play(bank.spray),active:false}
  })
  function quiet(v){
   if(!v.active)return
   v.active=false
-  ease(v.engine.gain,0,.04);ease(v.spray.gain,0,.04)
+  for(const layer of [v.car,v.bike,v.spray])ease(layer.gain,0,.035)
  }
  function weather(level){
-  if(rain.level!==level){
-   rain.level=level
-   ease(rain.gain,[.64,.53,.96,.73][level],.15)
-  }
+  ease(rain.gain,[.125,.093,.195,.15][level],.16)
  }
- function frame(lanes,step,depth,playerX){
-  // Follow the rendered coordinates, including low-FPS frames and retries.
-  // Recycle by lane index so the next lane keeps its voice during a hop.
-  for(let i=step;i<step+4;i++){
-   const extra=i===step+3
-   const v=voices[extra?3:i%3],l=extra?lanes[step]?.rogue:(lanes[i]?.nearest||lanes[i])
+ function frame(lanes,step,depth,playerX,intruder){
+  // Three neighbouring lanes, a filtering or turning rider and the
+  // separate scooter that can reach a stationary player.
+  for(let i=step;i<step+5;i++){
+   const slot=i-step
+   const v=voices[slot>=3?slot:i%3]
+   const l=slot===4?intruder:slot===3?lanes[step]?.rogue:(lanes[i]?.nearest||lanes[i])
    if(!l?.root.visible){quiet(v);continue}
-   const x=l.root.position.x-playerX,along=x*l.dir,z=Math.abs(l.z+depth)
-   const range=Math.min(1,(l.period*l.speed*.5-Math.abs(x))/4)
-   if(range<=0){quiet(v);continue}
-   const near=range*range/(1+(z/4.5)**2)
-   const radial=(l.turning&&l.velocity===0?0:l.turning?x*Math.cos(l.root.rotation.y):along)/Math.hypot(3,along)
-   const rpm=(l.bike ? 1.47 : .76)*(.78+.022*(l.velocity??l.speed))
+   const x=l.root.position.x-playerX,z=Math.abs(l.z+depth)
+   const speed=l.velocity??l.speed
+   const pan=.92*x/Math.hypot(3+z*.4,x)
+   const radial=speed?x*Math.cos(l.root.rotation.y)/Math.hypot(3,x):0
+   const near=1/(1+(z/4.5)**2)
    const peak=d=>1/(1+d*d)
-   const front=peak((along+l.axle)/.88),rear=peak((along-l.axle)/1.14)
-   if(v.pan)ease(v.pan,.9*x/Math.hypot(3+z*.4,x))
-   ease(v.engine.pitch,rpm*(1-.14*radial))
-   ease(v.engine.gain,near*(l.bike ? .27 : .21)*peak(along/4.1))
-   ease(v.spray.pitch,(l.bike ? 1.28 : .91)-.12*radial)
-   ease(v.spray.gain,near*(l.velocity===0?0:1)*(l.bike ? .16 : .32)*(.74*front+rear+.17*peak(along/5)),.014)
+   const engine=l.bike?v.bike:v.car
+   if(v.pan)ease(v.pan,pan)
+   ease(engine.pitch,(.69+.022*speed)*(1-.14*radial),.055)
+   ease(engine.gain,near*(l.fast?.56:l.bike?.37:.32)*peak(x/4.4))
+   ease((l.bike?v.car:v.bike).gain,0)
+   const tyres=peak((x+l.axle)/1.2)+peak((x-l.axle)/1.2)
+   ease(v.spray.pitch,.84+.012*speed-.12*radial)
+   ease(v.spray.gain,near*Math.min(1,speed/10)*(l.bike?.15:.33)*tyres,.014)
    v.active=true
   }
  }
@@ -173,50 +164,44 @@ function makeMix(ctx){
   else ease(cues.gain,0,.003)
   cues=null
  }
- function burst(s,delay,duration,volume){
-  if(!cues){
-   cues=ctx.createGain()
-   cues.connect(master)
-  }
-  const g=ctx.createGain(),t=ctx.currentTime+delay
-  g.gain.setValueAtTime(0,t)
-  g.gain.linearRampToValueAtTime(volume,t+.006)
-  g.gain.exponentialRampToValueAtTime(.0001,t+duration)
-  s.connect(g);g.connect(cues)
-  s.start(t);s.stop(t+duration)
- }
- function thump(start,end,duration,volume,delay=0){
-  const s=ctx.createOscillator()
-  s.frequency.setValueAtTime(start,ctx.currentTime+delay)
-  s.frequency.exponentialRampToValueAtTime(end,ctx.currentTime+delay+duration)
-  burst(s,delay,duration,volume)
- }
- function splash(delay,pitch,duration,volume){
-  const s=source(water)
+ function play(id,volume,pan=0,pitch=1,delay=0){
+  if(!cues){cues=ctx.createGain();cues.connect(master)}
+  const s=source(bank[id]),g=ctx.createGain()
   s.playbackRate.value=pitch
-  burst(s,delay,duration,volume)
+  g.gain.value=volume
+  s.connect(g)
+  if(pan&&ctx.createStereoPanner){
+   const position=ctx.createStereoPanner()
+   position.pan.value=Math.max(-.9,Math.min(.9,pan))
+   g.connect(position);position.connect(cues)
+  }else g.connect(cues)
+  s.start(ctx.currentTime+delay)
  }
- function cue(name){
-  if(name==='horn'){
-   for(const hz of [390,492]){
-    const osc=ctx.createOscillator()
-    osc.type='triangle';osc.frequency.value=hz
-    burst(osc,0,.22,.085)
-    thump(hz*.99,hz,.19,.047,.15)
-   }
+ let hops=0,horns=0
+ function cue(name,pan=0,variant){
+  if(name==='horn'||name==='honk'){
+   play(name,name==='horn'?.26:.35,pan)
+   // Occasionally the frog answers an impatient driver's honk.
+   if(variant==='traffic'&&++horns%4===0)play('retort',.38,0,1,.54)
   }else if(name==='jump'){
-   thump(106,275,.17,.09)
-   splash(0,1.38,.14,.14)
+   play(++hops%2?'jump':'jump2',.39,pan)
   }else if(name==='land'){
-   thump(156,47,.24,.2)
-   splash(0,.65,.25,.38)
-   splash(.063,1.62,.22,.14)
-   thump(630,1010,.085,.037,.098)
+   play(hops%2?'land':'land2',.52,pan,hops%3===0?.92:1)
+  }else if(name==='brake'){
+   play('brake',.085,pan,.83)
   }else if(name==='dead'){
-   thump(129,32,.5,.31)
-   splash(0,.32,.57,.49)
+   clearCues()
+   play('impact',.52,pan,.9)
+   play('land',.55,pan,.65,.045)
+   play('brake',.125,pan,.72)
   }else if(name==='win'){
-   for(const [i,hz] of [523,659,784].entries())thump(hz,hz,.43,.068,.085+i*.115)
+   if(variant==='shop'){
+    play('bell',.17,0,1.2,.08)
+    play('retort',.45,0,1,1.12)
+   }else{
+    play('croak',.44,0,1,.08)
+    play('retort',.36,0,1,.99)
+   }
   }
  }
  function mute(value,suspended){

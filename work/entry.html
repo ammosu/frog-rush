@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Frog Rush • 雨夜快跳</title>
+<style>body:has(#loader){margin:0;background:#081115;color:#fffbef;font:600 16px system-ui;display:grid;place-items:center;height:100dvh}#loader a{color:#caff76}</style>
+<body>
+<div id="loader" role="status">🐸　雨夜快跳　載入中…</div>
+<script>
+if(new URLSearchParams(location.search).has('v'))history.replaceState(null,'',location.pathname+location.hash)
+function boot(id){
+ document.documentElement.dataset.build=id
+ const game=document.createElement('script')
+ game.src='play.js?'+id
+ game.onerror=()=>{document.getElementById('loader').innerHTML='遊戲載入失敗，<a href="./">重新載入</a>'}
+ document.head.append(game)
+}
+const latest=document.createElement('script')
+latest.src='latest.js?'+Date.now()
+latest.onerror=()=>boot(String(Date.now()))
+document.head.append(latest)
+</script>
+</body></html>

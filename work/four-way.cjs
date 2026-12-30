@@ -10,7 +10,7 @@ const {chromium}=require('playwright'),path=require('path'),{pathToFileURL}=requ
    window.requestAnimationFrame=f=>q.push(f)
    window.advance=n=>{t??=performance.now();while(n--){const a=q;q=[];t+=40;a.forEach(f=>f(t))}}
   })
-  const url=process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.9.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href
+  const url=process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href
   await p.goto(url)
   const tick=n=>p.evaluate(n=>advance(n),n)
   const shot=name=>p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:90})

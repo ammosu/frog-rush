@@ -8,7 +8,7 @@ const errors=[]
 p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!m.location().url.endsWith('favicon.ico'))errors.push(m.text().slice(0,250))})
 p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith('https://ammosu.github.io/'))errors.push('network request')})
 await p.addInitScript(()=>{let callbacks=[],t;window.requestAnimationFrame=f=>callbacks.push(f);window.tick=(n)=>{if(!t)t=performance.now();for(let j=0;j<n;j++){let a=callbacks;callbacks=[];t+=40;for(let f of a)f(t)}}})
-await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.9.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
+await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
 const tick=n=>p.evaluate(n=>tick(n),n),shot=async name=>{await p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:85})}
 
 const dangerTime=()=>p.evaluate(()=>{for(let i=1;i<=90;i++){tick(1);if(document.querySelector('#warning.danger:not([hidden])'))return i}throw Error('no scooter')})
