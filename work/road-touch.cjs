@@ -42,7 +42,7 @@ const assert=require('node:assert/strict')
    for(let lane=0;lane<=routes[level].lanes.length;lane++){
     // Read internal timing even when the entire hint container is hidden.
     for(let wait=0;await p.locator('#warning').evaluate(e=>!e.hidden);wait++){
-     assert(wait<65,'no safe signal')
+     assert(wait<115,'no safe signal '+level+'/'+lane)
      await tick(5)
     }
     if(lane===0&&level===routes.length-1)await frame('kh')

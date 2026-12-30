@@ -113,18 +113,30 @@ export function kerbSpec(spec,index,count,level){
  const gap=((.5-spec.phase+1)%1+.5+(level<4?spec.alternate||0:0))*spec.period
  const arrival=index===0?gap:gap+Math.round((count*.95-gap)/spec.period)*spec.period
  return {type:'courier',color:0xff6609,bike:true,dir:-spec.dir,speed:12.5+level*.7,
-  period,arrival,turnOffset:spec.turnOffset||0,jitter:level>=4?.13:level>=2?.08:0,phase:((.5-arrival/period)%1+1)%1,kerb:index===0?1:-1}
+  period,arrival,uturn:level>=4&&(index!==0||level>=6),turnOffset:spec.turnOffset||0,jitter:level>=4?.13:level>=2?.08:0,phase:((.5-arrival/period)%1+1)%1,kerb:index===0?1:-1}
 }
 
 // Along is positive after passing the crossing. The yaw follows the tangent
 // of the exact centre path, including the turn back to the kerb.
 // The rider follows the divider between two parallel streams and merges
-// into the space behind the last vehicle in a group. Skip alternate gaps.
+// into the space behind the last vehicle in a group.
 export function filterSpec(lanes,i,level){
  const lead=lanes[i],next=lanes[i+1]
  if(i===0||!next||lead.dir!==next.dir)return null
  const mid=Math.floor(lanes.length/2)
- if(i!==mid&&i!==1)return null
+ if(level<4&&i!==mid&&i!==1)return null
+ if(level>=4){
+  // Catch the tail of the pack. Always leave a clear cycle after a burst.
+  const tail=lead.followers.at(-1)
+  const first=wrap(.5-lead.phase)*lead.period
+  const gap=lead.period-tail.delay-radius(lead)-radius(tail)
+  const cycle=level>=6?3:2
+  const arrival=first+tail.delay+radius(tail)+.122+gap*(.29+.02*((lead.turnOffset||0)%3))
+  const speed=Math.min(lead.speed*1.61,Math.max(lead.speed,next.speed)*(1.43+.065*(level-4)))
+  return {split:true,fast:true,type:'scooter',bike:true,color:0x1674ff,dir:lead.dir,
+   speed,period:lead.period,arrival,cycle,skip:(lead.turnOffset||0)%cycle,
+   phase:wrap(.5-arrival/lead.period)}
+ }
  const tail=lead.followers?.at(-1)||lead
  const first=((.5-lead.phase+1)%1)*lead.period
  const spacing=(tail.bike?6.3:8.25)/lead.speed
@@ -133,18 +145,51 @@ export function filterSpec(lanes,i,level){
  return {split:true,type:'scooter',bike:true,color:0x1674ff,dir:lead.dir,
   speed:lead.speed*Math.max(1,routes[level].lanes[i+1].speed/routes[level].lanes[i].speed)*1.27,period,arrival,phase:((.5-arrival/period)%1+1)%1}
 }
+function secondRider(r,turn){
+ return r.fast&&r.cycle===3&&(turn-r.skip+1)%3===0
+}
 export function passTime(r,turn){
- return r.arrival+r.period*turn+(r.jitter||0)*[0,1,-.85,.38,-1,.7][(((turn+(r.turnOffset||0))%6)+6)%6]
+ // The second rider in a burst follows the tail more closely.
+ const early=secondRider(r,turn)?.09:0
+ return r.arrival+r.period*turn-early+(r.jitter||0)*[0,1,-.85,.38,-1,.7][(((turn+(r.turnOffset||0))%6)+6)%6]
+}
+// Pause across the stripes, then accelerate back along the kerb.
+function hairpin(r,dt){
+ const radius=1.3, arc=.43, pause=.085
+ const u=Math.max(0,Math.abs(dt)-pause)
+ const angle=Math.sign(dt)*Math.min(1,u/arc)*Math.PI/2
+ const v=radius*Math.PI/(2*arc)
+ const run=Math.max(0,u-arc)
+ const ramp=.32, a=Math.min(run,ramp)
+ const speed=v+(r.speed-v)*a/ramp
+ const distance=v*a+.5*(speed-v)*a+r.speed*(run-a)
+ const along=radius*(Math.cos(angle)-1)-distance
+ const offset=-r.kerb*radius*Math.sin(angle)
+ const yaw=Math.atan2(r.kerb*Math.cos(angle),-r.dir*Math.sin(angle))
+ return {uturn:true,along,offset,yaw,slope:-Math.tan(yaw)*r.dir,
+  velocity:u===0?0:speed,travel:radius*angle+Math.sign(dt)*distance}
+}
+function skipped(r,turn){
+ return r.fast&&((turn%r.cycle)+r.cycle)%r.cycle===r.skip
 }
 export function cutPath(r,t){
  const turn=Math.round((t-r.arrival)/r.period)
- const along=(t-passTime(r,turn))*r.speed
+ // Allow the slower turning rider more screen time on both approaches.
+ if(r.uturn){
+  const candidate=(turn+r.turnOffset)%2===0?turn:turn+Math.sign(t-r.arrival-turn*r.period)
+  const elapsed=t-passTime(r,candidate)
+  if((candidate+r.turnOffset)%2===0&&Math.abs(elapsed)<r.period*.5+.30)return hairpin(r,elapsed)
+ }
+ const dt=t-passTime(r,turn)
+ const along=dt*r.speed
+ if(skipped(r,turn))return {absent:true,along:1e3,offset:0,yaw:0,bank:0}
  if(r.split){
   // The frog rests on the divider. Merge before reaching it, then
   // return to the seam only once both wheels have cleared the crossing.
   const q=Math.max(0,Math.min(1,(10-Math.abs(along))/7.4))
-  const offset=-2.48+1.33*q*q*(3-2*q)
-  const slope=-Math.sign(along)*1.33*6*q*(1-q)/7.4
+  const depth=secondRider(r,turn)?.82:1.33
+  const offset=-2.48+depth*q*q*(3-2*q)
+  const slope=-Math.sign(along)*depth*6*q*(1-q)/7.4
   const bank=.105*Math.sin(2*Math.PI*q)
   return {along,offset,slope,bank,yaw:Math.atan2(-slope,r.dir)}
  }
@@ -171,16 +216,23 @@ export function crossing(l,time,hopSeconds=.68,windup=.12,travel=.78,stride=5){
 // Test the actual oriented scooter against the jumping frog. Sample in
 // simulation time, then refine first contact regardless of display FPS.
 export function cutCrossing(r,t,hop,windup,travel,stride){
- const centre=passTime(r,Math.round((t+hop*.5-r.arrival)/r.period))-t
- const bound=2.46/r.speed
+ const turn=Math.round((t+hop*.5-r.arrival)/r.period)
+ const centre=passTime(r,turn)-t
+ if(skipped(r,turn))return {hit:Infinity,untilRisk:Infinity}
+ const turning=r.uturn&&(turn+r.turnOffset)%2===0
+ const bound=turning?.72:2.46/r.speed
  const start=Math.max(0,centre-bound),end=Math.min(hop,centre+bound)
  function contact(dt){
-  const {along,offset,slope}=cutPath(r,t+dt)
+  const {along,offset,slope,yaw,uturn}=cutPath(r,t+dt)
   const dz=stride*(.5-Math.max(0,Math.min(1,(dt/hop-windup)/travel)))-offset
+  if(uturn){
+   const x=-along*r.dir,c=Math.cos(yaw),s=Math.sin(yaw)
+   return Math.abs(x*c-dz*s)<=2.33&&Math.abs(x*s+dz*c)<=.76
+  }
   const scale=Math.hypot(1,slope)
   return Math.abs(-along+dz*slope)<=2.33*scale && Math.abs(dz+along*slope)<=.76*scale
  }
- const samples=Math.ceil((end-start)*4000)||1
+ const samples=Math.ceil((end-start)*(turning?500:4000))||1
  for(let k=0;k<=samples&&start<=end;k++){
   let hi=start+(end-start)*k/samples
   if(!contact(hi))continue

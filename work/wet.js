@@ -276,7 +276,8 @@ export function wetRoad(v,color,rain,signs){
   beam.material.uniforms.clock.value=time
   spray.material.uniforms.time.value=time
   spray.material.uniforms.pixels.value=pixels
-  spray.visible=Math.abs(v.z-cam.position.z)<21
+  if(v.uturn)spray.material.uniforms.speed.value=Math.max(1,v.velocity??v.speed)
+  spray.visible=v.velocity!==0&&Math.abs(v.z-cam.position.z)<21
  }
 }
 

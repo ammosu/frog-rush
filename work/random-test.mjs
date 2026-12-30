@@ -29,8 +29,8 @@ for(const [level,base] of routes.entries()){
    if(!hazard)continue
    const d=hazard.split?1:0
    const near=d?[l,lanes[i+1]]:[l]
-   for(let k=-45;k<=45;k++){
-    const t=hazard.arrival+k*.02
+   for(let turn=0;turn<(hazard.cycle||1);turn++)for(let k=-45;k<=45;k++){
+    const t=hazard.arrival+turn*hazard.period+k*.02
     const p=cutPath(hazard,t),c=Math.abs(Math.cos(p.yaw)),s=Math.abs(Math.sin(p.yaw))
     for(const [row,road] of near.entries())for(const v of members(road)){
      const x=(wrap(t/v.period+v.phase)-.5)*v.speed*v.period*v.dir

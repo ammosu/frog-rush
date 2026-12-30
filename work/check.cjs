@@ -8,7 +8,7 @@ const errors=[]
 p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!m.location().url.endsWith('favicon.ico'))errors.push(m.text().slice(0,250))})
 p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith('https://ammosu.github.io/'))errors.push('network request')})
 await p.addInitScript(()=>{let callbacks=[],t;window.requestAnimationFrame=f=>callbacks.push(f);window.tick=(n)=>{if(!t)t=performance.now();for(let j=0;j<n;j++){let a=callbacks;callbacks=[];t+=40;for(let f of a)f(t)}}})
-await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.7.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
+await p.goto(process.argv[2]==='live'?'https://ammosu.github.io/frog-rush/?v=1.8.0':pathToFileURL(path.resolve(__dirname,'../outputs/FrogRush.html')).href)
 const tick=n=>p.evaluate(n=>tick(n),n),shot=async name=>{await p.screenshot({path:path.join(__dirname,name+'.jpg'),quality:85})}
 
 const dangerTime=()=>p.evaluate(()=>{for(let i=1;i<=90;i++){tick(1);if(document.querySelector('#warning.danger:not([hidden])'))return i}throw Error('no scooter')})
@@ -29,7 +29,7 @@ for(let level=0;level<routes.length;level++){
  if(!(await p.locator('#scope').innerText()).includes('第 1 車道'))throw Error('missed kerb')
 
  for(let j=0;j<routes[level].lanes.length;j++){
- for(let w=0;await p.locator('#warning').evaluate(e=>!e.hidden);w++){if(w>80)throw Error('no gap');await tick(1)}
+ for(let w=0;await p.locator('#warning').evaluate(e=>!e.hidden);w++){if(w>240)throw Error('no gap');await tick(1)}
  await p.mouse.click(550,440);await tick(18)
  if((await p.locator('body').innerText()).includes('撞上'))throw Error('unexpected collision: '+level+' '+j)
  if(await p.locator('#meter .on').count()!==j+2)throw Error('missed jump')

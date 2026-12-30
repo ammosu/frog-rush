@@ -269,7 +269,7 @@ function scheduleRush(){
  // traffic. Never dispatch on the assumption that a gap will exist.
  const needed=[.88,.83,.77,.7,.62,.54,.46,.38][level]
  let start=null
- for(let n=0;n<320;n++){
+ for(let n=0;n<460;n++){
   const at=time+1.05+n*.02
   if(isFinite(predict(l,at).hit)){start=null;continue}
   if(start===null)start=at
@@ -391,6 +391,7 @@ function reset(){
  // never to the warning strip, and use the simulation clock for pauses.
 const shout=$('shout'),speakerPoint=new T.Vector3()
 const lines={
+ uturn:['這邊也能迴轉喔？','喂！斑馬線上不要停啦！','轉之前看一下啦！'],
  filter:['欸！這也能鑽？','後照鏡要被你削掉啦！','留點距離啦！'],
  walk:['人行道啦！','喂！騎錯邊了吧？','那邊有人耶！'],
  cut:['欸！看路啦！','逆向還敢切！','你駕照用換的喔？','這樣也要鑽？'],
@@ -428,7 +429,8 @@ function chatter(){
    for(const l of lanes.slice(Math.max(1,step),step+4)){
     if(talk)break
     const x=l.root.position.x
-    if(l.rogue?.split&&Math.abs(l.rogue.along)<10)say(l.group.at(-1),'filter')
+    if(l.rogue?.turning&&Math.abs(l.rogue.along)<4)say(l,'uturn')
+    else if(l.rogue?.split&&Math.abs(l.rogue.along)<10)say(l.group.at(-1),'filter')
     else if(l.rogue&&!l.rogue.split&&Math.abs(l.rogue.root.position.x-x)<6&&Math.abs(l.rogue.along)<13)say(l,'cut')
     if(!talk&&l.group.length>1&&x*l.dir<.9&&x*l.dir>-6.5)say(l,'tail',l.group[1])
    }
@@ -462,6 +464,8 @@ for(const [i,r] of routes.entries()){
  $('chooser').append(b)
 }
 const excuses={
+ uturn:['導航叫我在這邊迴轉啊！','我只是在等對面車過去啦！','我都已經轉一半了耶！','前面不能轉，我才從這裡轉啊！'],
+ fast:['我哪有超速？我只是加速超車！','我以為你會等我過啊！','剛剛那台擋住，我沒看到你啦！','趕打卡啦，差一分鐘耶！'],
  split:['我看那個縫明明就過得去啊！','我後照鏡都收了，怎麼還會碰到？','我只是要鑽到前面等紅燈啦！','前面兩台車剛剛明明有讓我啊！','我跟著前面那台鑽的，他就過了啊！'],
  walk:['我家就在前面，借過一下而已啦！','我只是要停車，沒在騎啦！','我牽車用油門輔助一下而已。','我想說這邊沒人在走啊！','我就騎這一小段而已耶！'],
  wrong:['我逆向一下就到了，繞一圈很遠耶！','我有看對面，誰知道你會從這邊來！','大家都這樣騎啊！','我剛剛才發現走錯邊啦！','我就差這幾公尺，幹嘛再繞一圈？'],
@@ -472,7 +476,7 @@ const excuses={
 }
 const lastLine={}
 function showExcuse(v){
- const kind=v===intruder?'rush':v.split?'split':v.kerb?'wrong':v.sidewalk?'walk':v.following?'tail':v.bike?'bike':'car'
+ const kind=v===intruder?'rush':v.turning?'uturn':v.fast?'fast':v.split?'split':v.kerb?'wrong':v.sidewalk?'walk':v.following?'tail':v.bike?'bike':'car'
  const pool=excuses[kind].filter(text=>text!==lastLine[kind])
  const quote=pool[Math.floor(Math.random()*pool.length)]
  lastLine[kind]=quote
@@ -494,10 +498,12 @@ function panel(mode){
   // crosses x=0 before the trailing half clears the frog's path.
   const lane=impactVehicle||lanes[step],side=lane.dir>0?'左':'右'
   const cause=lane.following?'跟車太近':lane.root.position.x*lane.dir>0?'車尾未過':'車頭逼近'
-  $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.split?'機車鑽縫・':lane.kerb?'逆向機車切出・':lane.following?'後車追上・':'')+side+'側來車'
+  $('impactLane').textContent=(lane.sidewalk?'人行道・':'第 '+step+' 車道・')+(lane.turning?'機車迴轉・':lane.fast?'超速機車鑽縫・':lane.split?'機車鑽縫・':lane.kerb?'逆向機車切出・':lane.following?'後車追上・':'')+side+'側來車'
   $('advice').textContent=guided()?cause+'，等警示消失再跳':cause
   showExcuse(lane)
   if(lane.split)$('advice').textContent=guided()?'藍色機車從車縫切出，等車尾過線再跳':'藍色機車從車縫切出'
+  if(lane.fast)$('advice').textContent='藍色機車加速超車，搶進車隊後方的空檔'
+  if(lane.turning)$('advice').textContent='橘色機車迴轉，擋住了斑馬線'
   if(lane===intruder){
    $('impactLane').textContent=(step?'路口':'人行道')+'・'+side+'側機車衝入'
    $('advice').textContent=guided()?'停留太久了！看到「現在跳」就要跳開':'停留太久，被衝來的紅色機車撞上'
@@ -646,7 +652,7 @@ function warn(){
  const hide=!danger&&!(untilRisk>0&&untilRisk<=margin)
  if(el.hidden!==hide)el.hidden=hide
  if(el.hidden)return
- const label=vehicle.split?'機車鑽縫！':vehicle.following?'後方還有車':vehicle.sidewalk?(danger?'機車！先等等':'機車駛入'):vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
+ const label=vehicle.turning?'迴轉切出！':vehicle.split?'機車鑽縫！':vehicle.following?'後方還有車':vehicle.sidewalk?(danger?'機車！先等等':'機車駛入'):vehicle.kerb?(danger?'切出！先等等':'逆向機車'):danger?'先等等':'有來車'
  if(el.textContent!==label)el.textContent=label
  el.classList.toggle('right',vehicle.dir<0)
  el.classList.toggle('danger',danger)
@@ -705,11 +711,12 @@ function updateScene(){
  }
  for(const r of extras){
   const path=cutPath(r,time)
+  r.turning=!!path.uturn;r.velocity=path.velocity??r.speed
   r.along=path.along;r.z=r.baseZ+path.offset
   r.root.rotation.y=path.yaw
   if(r.chassis)r.chassis.rotation.x=r.dir*path.bank
-  r.root.position.set(r.dir*path.along,0,r.z);r.root.visible=lanes[r.index].root.visible
-  for(const wheel of r.wheels)wheel.rotation.z=-r.speed*time/r.R
+  r.root.position.set(r.dir*path.along,0,r.z);r.root.visible=!path.absent&&lanes[r.index].root.visible
+  for(const wheel of r.wheels)wheel.rotation.z=-(path.travel??r.speed*time)/r.R
  }
  moveRush()
  cameraPose()

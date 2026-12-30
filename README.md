@@ -14,6 +14,8 @@
 
 藍色機車會在同向車流之間加速超車，再從車縫切進斑馬線。撞車後，結算畫面會依照事故情境抽出一句駕駛或騎士的藉口，並另外標出實際碰撞原因。
 
+第 5 關起，藍色機車會以同車道車速的 1.43～1.61 倍鑽進車隊後方。台中、基隆的對岸路邊會有橘色機車迴轉，途中會短暫停在斑馬線上。到嘉義、高雄，兩側路邊都可能遇到迴轉，連續兩批車隊後方也可能都有機車鑽縫。
+
 停在原地太久，紅色機車可能直接衝向青蛙。暫停期間不會計時。
 
 第 1～4 關有起跳提示，紅色機車逼近時會顯示「現在跳」。從第 5 關台中開始，起跳提示與警示色都會關閉。上方視窗仍會顯示即時車流與正常行車方向，記得也看另一側的逆向車。
@@ -37,6 +39,7 @@ node work/build.cjs
 node work/directions.mjs
 node work/risk.mjs
 node work/random-test.mjs
+node work/openings.mjs
 node work/filter-test.mjs
 node work/filter-play.cjs
 node work/hazards-test.cjs

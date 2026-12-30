@@ -152,15 +152,15 @@ function makeMix(ctx){
    const range=Math.min(1,(l.period*l.speed*.5-Math.abs(x))/4)
    if(range<=0){quiet(v);continue}
    const near=range*range/(1+(z/4.5)**2)
-   const radial=along/Math.hypot(3,along)
-   const rpm=(l.bike ? 1.47 : .76)*(.78+.022*l.speed)
+   const radial=(l.turning&&l.velocity===0?0:l.turning?x*Math.cos(l.root.rotation.y):along)/Math.hypot(3,along)
+   const rpm=(l.bike ? 1.47 : .76)*(.78+.022*(l.velocity??l.speed))
    const peak=d=>1/(1+d*d)
    const front=peak((along+l.axle)/.88),rear=peak((along-l.axle)/1.14)
    if(v.pan)ease(v.pan,.9*x/Math.hypot(3+z*.4,x))
    ease(v.engine.pitch,rpm*(1-.14*radial))
    ease(v.engine.gain,near*(l.bike ? .27 : .21)*peak(along/4.1))
    ease(v.spray.pitch,(l.bike ? 1.28 : .91)-.12*radial)
-   ease(v.spray.gain,near*(l.bike ? .16 : .32)*(.74*front+rear+.17*peak(along/5)),.014)
+   ease(v.spray.gain,near*(l.velocity===0?0:1)*(l.bike ? .16 : .32)*(.74*front+rear+.17*peak(along/5)),.014)
    v.active=true
   }
  }
